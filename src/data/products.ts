@@ -69,7 +69,7 @@ const importedListings: Product[] = FLIPKART_MAKHANA_LISTINGS.map((listing) => (
   variants: [{ id: listing.sku, weight: `${listing.grams}g`, weightGrams: listing.grams, price: listing.price, originalPrice: listing.mrp, inStock: listing.stock > 0 }],
 }));
 
-const madhurAsset = (filename: string) => `/madhur/${encodeURIComponent(filename.replace(/\.png$/i, ".webp"))}`;
+const madhurAsset = (filename: string) => `/madhur/${filename.replace(/.png$/i, ".webp").split("/").map(encodeURIComponent).join("/")}`;
 const madhurCommon250g = [
   "Sugar-Free Phool Makhana Packaging.png",
   "Madhur Phool Makhana Snack Display.png",
@@ -134,14 +134,10 @@ const madhurListings: Product[] = [
   madhurProduct({ slug: "madhur-phool-makhana-4x250g", name: "Madhur Phool Makhana · 4 × 250 g", subtitle: "Madhur Phool Makhana, four pack · 1 kg total", sku: "KF-BL-MAK-1KG-RAW", grams: 1000, price: 805, mrp: 1699, images: madhurFourPack }),
 ];
 
-const madhurGradeAssets = {
-  premium5Suta: "Madhur Phool Makhana Premium Pack.png",
-  medium4Suta: "Madhur Phool Makhana Snack Display.png",
-  premium6Suta: "Madhur Phool Makhana Healthy Snack Poster (1).png",
-  small3Suta: "Madhur Phool Makhana Snack Trio.png",
-  premium5PlusSuta: "Madhur Phool Makhana Combo Pack.png",
-  mix4PlusSuta: "Madhur Phool Makhana Twin Pack.png",
-} as const;
+const madhurGradeGallery = (grade: string) =>
+  ["main", "texture", "bowl", "benefits", "lifestyle", "comparison"].map(
+    (image) => `/images/madhur-makhana/${grade}/${image}.webp`,
+  );
 
 const madhurGradeProduct = (args: {
   slug: string;
@@ -150,7 +146,7 @@ const madhurGradeProduct = (args: {
   gradeCode: string;
   pricePerKg: number;
   description: string;
-  image: string;
+  imageGrade: string;
 }): Product => ({
   slug: args.slug,
   name: args.name,
@@ -159,9 +155,9 @@ const madhurGradeProduct = (args: {
   seller: "Renuka Enterprises",
   category: "makhana",
   description: args.description,
-  nutritionalInfo: { calories: "Not provided", protein: "Not provided", fat: "Not provided", fiber: "Not provided" },
+  nutritionalInfo: { calories: "347 kcal", protein: "9.7 g", fat: "0.1 g", fiber: "14.5 g" },
   sourcing: "RENUKA Enterprises, Prem Nagar, Anathalay Road, Katihar Sadar, Katihar, Bihar - 854105, India.",
-  images: [madhurAsset(args.image)],
+  images: madhurGradeGallery(args.imageGrade),
   rating: 0,
   reviewsCount: 0,
   badges: [args.gradeLabel],
@@ -173,8 +169,8 @@ const madhurGradeProduct = (args: {
       weight,
       weightGrams,
       price: (args.pricePerKg * weightGrams) / 1000,
-      // No stock source or verified original prices exist for these new grades.
-      inStock: false,
+      // The business has requested these grade packs be sellable; no stock quantities are modeled here.
+      inStock: true,
     };
   }),
 });
@@ -186,8 +182,8 @@ const madhurGradeListings: Product[] = [
     gradeLabel: "5 Suta",
     gradeCode: "5S",
     pricePerKg: 1100,
-    description: "Madhur 5 Suta makhana, classified in the 5 Suta size grade. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.premium5Suta,
+    description: "Premium single-grade 5 Suta Madhur makhana. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "5-suta",
   }),
   madhurGradeProduct({
     slug: "madhur-medium-makhana-4-suta",
@@ -195,8 +191,8 @@ const madhurGradeListings: Product[] = [
     gradeLabel: "4 Suta",
     gradeCode: "4S",
     pricePerKg: 800,
-    description: "Madhur medium makhana, classified in the 4 Suta size grade. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.medium4Suta,
+    description: "Medium single-grade 4 Suta Madhur makhana. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "4-suta",
   }),
   madhurGradeProduct({
     slug: "madhur-premium-handpicked-makhana-6-suta",
@@ -204,8 +200,8 @@ const madhurGradeListings: Product[] = [
     gradeLabel: "6 Suta · Handpicked",
     gradeCode: "6S",
     pricePerKg: 1400,
-    description: "Madhur premium makhana in the 6 Suta size grade, identified as handpicked. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.premium6Suta,
+    description: "Premium handpicked Madhur makhana in the 6 Suta size grade. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "6-suta",
   }),
   madhurGradeProduct({
     slug: "madhur-small-handpicked-makhana-3-suta",
@@ -213,17 +209,17 @@ const madhurGradeListings: Product[] = [
     gradeLabel: "3 Suta · Handpicked",
     gradeCode: "3S",
     pricePerKg: 600,
-    description: "Madhur small makhana in the 3 Suta size grade, identified as handpicked. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.small3Suta,
+    description: "Small handpicked Madhur makhana in the 3 Suta size grade. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "3-suta",
   }),
   madhurGradeProduct({
     slug: "madhur-premium-mixed-makhana-5-plus-suta",
-    name: "Madhur Premium Mixed Makhana – 5+ Suta",
+    name: "Madhur Premium Large Makhana – 5+ Suta",
     gradeLabel: "5+ Suta · Mixed Size",
     gradeCode: "5PLUS",
     pricePerKg: 1200,
-    description: "Madhur premium mixed-size makhana with a 5+ Suta grade classification. The pack contains a mixed-size composition. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.premium5PlusSuta,
+    description: "Premium Madhur makhana with a mixed-size composition of 5 Suta and 6 Suta. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "5-plus-suta",
   }),
   madhurGradeProduct({
     slug: "madhur-mix-size-makhana-4-plus-suta",
@@ -231,8 +227,8 @@ const madhurGradeListings: Product[] = [
     gradeLabel: "4+ Suta · Mixed Size",
     gradeCode: "4PLUS",
     pricePerKg: 1000,
-    description: "Madhur mixed-size makhana with a 4+ Suta grade classification. The pack contains a mixed-size composition. Available in 250g, 500g, 750g and 1kg pack sizes.",
-    image: madhurGradeAssets.mix4PlusSuta,
+    description: "Madhur makhana with a mixed-size composition of 4 Suta and 5 Suta. Available in 250g, 500g, 750g and 1kg pack sizes.",
+    imageGrade: "4-plus-suta",
   }),
 ];
 

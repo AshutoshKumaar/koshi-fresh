@@ -16,6 +16,7 @@ import { Footer } from "@/components/common/footer";
 import { Toaster } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com"),
   title: "Koshi Fresh | Premium Healthy Foods & Organic Makhana",
   description: "Sourced sustainably straight from the wetlands of Mithila, Bihar. Premium Raw and Roasted Makhana, Dry Fruits, Seeds, and organic superfoods.",
   icons: {
