@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { normalizeOrderStatus } from "@/lib/order-status";
+import { canDispatchOrder, canonicalPaymentMethod } from "@/lib/order-lifecycle.mjs";
+import { commitInventoryReservationStock } from "@/lib/razorpay";
 
 export const runtime = "nodejs";
 
@@ -47,9 +49,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ order
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) return;
       const data = snapshot.data() ?? {};
+      const payment = data.payment && typeof data.payment === "object" ? data.payment as Record<string, unknown> : {};
+      const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation as Record<string, unknown> : {};
       const shipping = data.shipping && typeof data.shipping === "object" ? data.shipping as Record<string, unknown> : {};
-      const current = normalizeOrderStatus(data.orderStatus ?? shipping.status);
+      const currentRaw = typeof data.orderStatus === "string" ? data.orderStatus : shipping.status;
+      const current = normalizeOrderStatus(currentRaw);
       if (current !== "preparing" && current !== "shipped") return;
+      const method = canonicalPaymentMethod(data.paymentMethod ?? payment.method);
+      const paymentStatus = data.paymentStatus ?? payment.status;
+      const reservationStatus = reservation.status ?? data.reservationStatus;
+      if (!canDispatchOrder({ method, paymentStatus, orderStatus: current, reservationStatus })) return;
+      if (Array.isArray(reservation.items) && reservation.items.length > 0) {
+        if (method === "COD" && current === "preparing" && reservation.status === "reserved") {
+          const committed = await commitInventoryReservationStock(transaction, data);
+          if (!committed.ok) return;
+          transaction.update(ref, { "inventoryReservation.status": "committed", "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: "COMMITTED" });
+        } else if (reservation.status !== "committed") return;
+      }
       saved = true;
       const update: Record<string, unknown> = {
         orderStatus: "shipped",

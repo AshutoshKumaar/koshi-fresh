@@ -1,0 +1,97 @@
+import { timingSafeEqual } from "node:crypto";
+
+export const COD_CONFIRMATION_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function canonicalPaymentMethod(value) {
+  return value === "cod" || value === "COD" ? "COD" : value === "upi" || value === "card" || value === "PREPAID" || value === "razorpay" ? "PREPAID" : null;
+}
+
+export function canCreateRazorpayOrder(value) {
+  return canonicalPaymentMethod(value) === "PREPAID";
+}
+
+export function razorpayOrderMatchesInternalId(providerOrder, expectedProviderOrderId, internalOrderId) {
+  return providerOrder?.id === expectedProviderOrderId && providerOrder?.notes?.koshi_order_id === internalOrderId;
+}
+
+/** Resolve only provider-supplied merchant metadata. Conflicting identifiers are never guessed. */
+export function resolveInternalOrderIdFromRazorpayOrder(providerOrder) {
+  const noteId = typeof providerOrder?.notes?.koshi_order_id === "string" ? providerOrder.notes.koshi_order_id.trim() : "";
+  const receiptId = typeof providerOrder?.receipt === "string" ? providerOrder.receipt.trim() : "";
+  if (noteId && receiptId && noteId !== receiptId) return { ok: false, reason: "ambiguous", orderId: null };
+  const orderId = noteId || receiptId;
+  if (!orderId || orderId.length > 40 || !/^[A-Za-z0-9_-]+$/.test(orderId)) return { ok: false, reason: "missing_or_invalid", orderId: null };
+  return { ok: true, reason: noteId ? "notes" : "receipt", orderId };
+}
+
+/** Legacy means the committed checkout shape: a prepaid method, with no reservation-era schema markers. */
+export function classifyRazorpayOrderSchema(order) {
+  const payment = order?.payment && typeof order.payment === "object" ? order.payment : {};
+  const method = payment.method;
+  if (method === "cod" || method === "COD" || order?.paymentMethod === "COD" || order?.paymentMethod === "cod") return "cod";
+  if (method === "razorpay" || order?.inventoryReservation || order?.reservationStatus || order?.paymentStatus) return "current";
+  if (method === "upi" || method === "card") return "legacy";
+  return "unknown";
+}
+
+export function legacyCapturedPaymentDecision(order, paymentId) {
+  const schema = classifyRazorpayOrderSchema(order);
+  const payment = order?.payment && typeof order.payment === "object" ? order.payment : {};
+  if (schema !== "legacy") return { ok: false, reason: schema === "cod" ? "cod_order" : "not_legacy" };
+  if (typeof paymentId !== "string" || !paymentId) return { ok: false, reason: "missing_payment_id" };
+  if (payment.status === "paid") return payment.transactionId === paymentId ? { ok: true, duplicate: true } : { ok: false, reason: "different_payment_already_paid" };
+  return { ok: true, duplicate: false };
+}
+
+export function razorpayPaymentMatchesExpected(payment, { paymentId, providerOrderId, amountPaise, internalOrderId }) {
+  return payment?.id === paymentId && payment?.order_id === providerOrderId && payment?.amount === amountPaise && payment?.currency === "INR" && ["captured", "failed", "authorized", "created"].includes(payment?.status) && (payment?.notes?.koshi_order_id === undefined || payment.notes.koshi_order_id === internalOrderId);
+}
+
+export function capturedReservationOutcome(reservationStatus, itemCount, commitSucceeded) {
+  if (itemCount === 0) return { status: reservationStatus ?? null, manualReview: false };
+  if (reservationStatus === "reserved" && commitSucceeded) return { status: "committed", manualReview: false };
+  return { status: "needs_manual_review", manualReview: true };
+}
+
+export function safeHexSignatureMatch(expected, actual) {
+  if (typeof actual !== "string" || typeof expected !== "string" || !/^[a-f\d]{64}$/i.test(actual) || !/^[a-f\d]{64}$/i.test(expected)) return false;
+  return timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(actual, "hex"));
+}
+
+export function canConfirmCod({ method, paymentStatus, reservationStatus }) {
+  return canonicalPaymentMethod(method) === "COD" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED"].includes(reservationStatus);
+}
+
+export function canProcessOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
+  if (canonicalPaymentMethod(method) === "COD") return orderStatus === "cod_confirmed" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["confirmed", "preparing"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+}
+
+export function canDispatchOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
+  if (canonicalPaymentMethod(method) === "COD") return ["preparing", "shipped"].includes(orderStatus) && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["preparing", "shipped"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+}
+
+export function codCollectionDecision({ method, paymentStatus, orderStatus, amount, total }) {
+  if (canonicalPaymentMethod(method) !== "COD") return { ok: false, reason: "not_cod" };
+  if (orderStatus !== "delivered") return { ok: false, reason: "not_delivered" };
+  if (!["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus)) return { ok: false, reason: "already_collected_or_not_due" };
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(total) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6 || Math.round(amount * 100) !== Math.round(total * 100)) return { ok: false, reason: "amount_mismatch" };
+  return { ok: true };
+}
+
+export function shouldExpireCod({ orderStatus, method, expiresAt, now = Date.now() }) {
+  return orderStatus === "cod_pending_confirmation" && canonicalPaymentMethod(method) === "COD" && Number.isFinite(expiresAt) && expiresAt <= now;
+}
+
+export function codPaymentStatusAfterDelivery(method) {
+  return canonicalPaymentMethod(method) === "COD" ? "COLLECT_ON_DELIVERY" : null;
+}
+
+export function codReturnRequiresReturnWorkflow(orderStatus) {
+  return ["shipped", "in_transit", "out_for_delivery", "delivered", "rto"].includes(orderStatus);
+}
+
+export function canCancelBeforeDispatch(orderStatus) {
+  return ["pending_payment", "verification_pending", "cod_pending_confirmation", "cod_confirmed", "confirmed", "preparing"].includes(orderStatus);
+}

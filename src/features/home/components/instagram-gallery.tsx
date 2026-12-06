@@ -7,37 +7,37 @@ const GALLERY_PHOTOS = [
   {
     image: "/hero-makhana-bowl.jpg",
     tag: "@koshifresh",
-    recipeTitle: "✨ Morning Roasted Makhana",
+    recipeTitle: "âœ¨ Morning Roasted Makhana",
     likes: "2.4k",
   },
   {
     image: "/roasted-cashews-studio.jpg",
     tag: "@mithila_harvest",
-    recipeTitle: "🧂 Himalayan Salted Cashews",
+    recipeTitle: "ðŸ§‚ Himalayan Salted Cashews",
     likes: "1.9k",
   },
   {
     image: "/almonds-seeds-collection.jpg",
     tag: "@superfood_recipes",
-    recipeTitle: "🌱 Chia Almond Smoothie Bowl",
+    recipeTitle: "ðŸŒ± Chia Almond Smoothie Bowl",
     likes: "3.1k",
   },
   {
     image: "/hero-gourmet-spices-bg.jpg",
     tag: "@healthysnacking",
-    recipeTitle: "🔥 Ghee Roasted Snack Bowl",
+    recipeTitle: "ðŸ”¥ Ghee Roasted Snack Bowl",
     likes: "1.8k",
   },
   {
     image: "/gift-box-collection.jpg",
     tag: "@luxury_gifting",
-    recipeTitle: "🎁 Festive Wellness Hamper",
+    recipeTitle: "ðŸŽ Festive Wellness Hamper",
     likes: "4.2k",
   },
   {
     image: "/mithila-sourcing-harvest.jpg",
     tag: "@farm_to_table",
-    recipeTitle: "🌾 Wetland Lotus Pond Harvest",
+    recipeTitle: "ðŸŒ¾ Wetland Lotus Pond Harvest",
     likes: "5.0k",
   },
 ];
@@ -55,7 +55,7 @@ export function InstagramGallery() {
             Join Our Wellness Circle
           </h2>
           <p className="font-body-premium text-charcoal/80 mt-3 text-base font-light leading-relaxed">
-            Tag us in your organic snacking recipes & daily health rituals to be featured.
+            Share a recipe with Koshi Fresh.
           </p>
         </div>
 
@@ -101,9 +101,7 @@ export function InstagramGallery() {
         {/* Instagram Social Banner CTA */}
         <div className="mt-12 text-center">
           <InstagramFollowButton />
-          <span className="text-xs font-sans text-stone block mt-3 font-light">
-            📸 Join 25,000+ health enthusiasts sharing daily organic wellness rituals.
-          </span>
+          <span className="text-xs font-sans text-stone block mt-3 font-light">Follow Koshi Fresh for product and recipe updates.</span>
         </div>
       </Container>
     </section>

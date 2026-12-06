@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShieldCheck, Award, Heart } from "lucide-react";
+import { Heart } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
 export function Footer() {
@@ -19,7 +19,7 @@ export function Footer() {
             <Link href="/" aria-label="Koshi Fresh home" className="block w-full max-w-[340px] overflow-hidden rounded-xl">
               <Image
                 src="/koshi-fresh-footer-logo.webp"
-                alt="Koshi Fresh — Bihar’s Premium Makhana"
+              alt="Koshi Fresh"
                 width={680}
                 height={453}
                 sizes="(max-width: 1023px) 100vw, 560px"
@@ -27,17 +27,8 @@ export function Footer() {
               />
             </Link>
             <p className="text-sm font-light text-ivory/80 leading-relaxed max-w-md">
-              Sourcing the finest 9mm+ jumbo grade raw and roasted foxnuts directly from wetland farming cooperatives in Mithilanchal, Bihar. Bringing pure, chemical-free superfoods straight to your doorstep.
+              Explore raw and roasted makhana, makhana flour and powder, and other products listed in our shop.
             </p>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider text-gold-light bg-gold/20 border border-gold/40 px-3 py-1 rounded-full shadow-premium-sm">
-                <Award className="h-3 w-3 text-gold-light" /> 100% Organic Sourced
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 rounded-full shadow-premium-sm">
-                <ShieldCheck className="h-3 w-3 text-emerald-400" /> FSSAI & NABL Certified
-              </span>
-            </div>
           </div>
 
           {/* Column 2: Navigation Links */}

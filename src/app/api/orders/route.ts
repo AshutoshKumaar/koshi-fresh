@@ -7,6 +7,9 @@ import { getDiscount, getShipmentWeightKg, isPaymentMethod, validateCart } from 
 import { getCourierRates, ShiprocketError } from "@/lib/shiprocket";
 import { normalizeOrderStatus } from "@/lib/order-status";
 import { validateCheckoutField } from "@/lib/checkout-validation";
+import { expiryDate } from "@/lib/razorpay";
+import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
+import { COD_CONFIRMATION_TTL_MS } from "@/lib/order-lifecycle.mjs";
 
 export const runtime = "nodejs";
 
@@ -23,6 +26,11 @@ function fulfillmentState(value: unknown) {
   const status = (value as Record<string, unknown>).status;
   return typeof status === "string" ? status : "pending";
 }
+
+const INVENTORY_TRACKED_BRANDS = new Set([
+  "Koshi Fresh", "Madhur Phool Makhana", "Krishna Phool Makhana", "Madhuban Phool Makhana",
+]);
+const usesInventory = (item: { brand: string }) => INVENTORY_TRACKED_BRANDS.has(item.brand);
 
 export async function POST(request: Request) {
   const requestStartedAt = Date.now();
@@ -64,7 +72,7 @@ export async function POST(request: Request) {
       const previousOrder = await getAdminDb().collection("orders").doc(previousOrderId).get();
       const previousData = previousOrder.data() ?? {};
       const pricing = previousData.pricing && typeof previousData.pricing === "object" ? previousData.pricing as Record<string, unknown> : {};
-      return NextResponse.json({ success: true, orderSaved: true, replayed: true, orderId: previousOrderId, createdAt: isoDate(previousData.createdAt), total: Number(pricing.total) || 0, paymentStatus: "pending", fulfillment: { status: fulfillmentState(previousData.fulfillment) } }, { status: 200 });
+      return NextResponse.json({ success: true, orderSaved: true, replayed: true, orderId: previousOrderId, createdAt: isoDate(previousData.createdAt), total: Number(pricing.total) || 0, paymentStatus: (previousData.payment as { status?: string } | undefined)?.status || "pending", paymentMethod: (previousData.payment as { method?: string } | undefined)?.method || "", fulfillment: { status: fulfillmentState(previousData.fulfillment) } }, { status: 200 });
     }
     const customer = input.customer as Record<string, unknown> | null;
     const address = input.address as Record<string, unknown> | null;
@@ -148,13 +156,17 @@ export async function POST(request: Request) {
       address: { addressLine1, addressLine2, landmark, city, state, pincode, country: "India" },
       pricing: { subtotal, shipping: selectedRate.shippingCharge, discount: discount.amount, total },
       couponCode: discount.code || null,
-      payment: { method: input.paymentMethod, status: "pending" },
+      paymentMethod: input.paymentMethod === "cod" ? "COD" : "PREPAID",
+      paymentStatus: input.paymentMethod === "cod" ? "COLLECT_ON_DELIVERY" : "PENDING",
+      payment: { method: input.paymentMethod === "cod" ? "cod" : "razorpay", status: input.paymentMethod === "cod" ? "collect_on_delivery" : "pending" },
       paymentPending: input.paymentMethod !== "cod",
-      orderStatus: "verification_pending",
-      fulfillment: { status: "verification_pending" },
+      ...(input.paymentMethod !== "cod" ? { paymentExpiresAt: expiryDate() } : {}),
+      ...(input.paymentMethod === "cod" ? { codConfirmationExpiresAt: new Date(Date.now() + COD_CONFIRMATION_TTL_MS) } : {}),
+      orderStatus: input.paymentMethod === "cod" ? "cod_pending_confirmation" : "pending_payment",
+      fulfillment: { status: input.paymentMethod === "cod" ? "cod_pending_confirmation" : "pending_payment" },
       statusHistory: [
         { status: "created", timestamp: eventTimestamp, note: "Order received" },
-        { status: "verification_pending", timestamp: eventTimestamp, note: "Awaiting order review" },
+        { status: input.paymentMethod === "cod" ? "cod_pending_confirmation" : "pending_payment", timestamp: eventTimestamp, note: input.paymentMethod === "cod" ? "COD order awaiting confirmation" : "Awaiting Razorpay payment" },
       ],
       shipping: {
         provider: null,
@@ -167,30 +179,44 @@ export async function POST(request: Request) {
         status: "pending",
       },
       shiprocket: null,
+      ...(items.some(usesInventory) ? { inventoryReservation: {
+        status: "reserved",
+        items: items.filter(usesInventory).map(({ sku, quantity }) => ({ sku, quantity })),
+      }, reservationStatus: "RESERVED" } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
     const orderSetStartedAt = Date.now();
     debug("firestore order.set started");
+    const trackedQuantities = items.filter(usesInventory).reduce((bySku, item) => {
+      bySku.set(item.sku, (bySku.get(item.sku) ?? 0) + item.quantity);
+      return bySku;
+    }, new Map<string, number>());
     const claimedOrderId = await adminDb.runTransaction(async (transaction) => {
       const existingRequest = await transaction.get(finalRequestRef);
       if (existingRequest.exists) return String(existingRequest.get("orderId") || "");
+      const reservation = await reserveInventoryInTransaction(transaction, adminDb.collection("inventory"), trackedQuantities, FieldValue.serverTimestamp());
+      if (!reservation.ok) return reservation.reason === "insufficient" ? "insufficient-stock" : "inventory-not-verified";
       transaction.create(orderRef, orderData);
       transaction.create(finalRequestRef, { orderId, userId: decoded.uid, state: "order_created", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
       return orderId;
     });
+    if (claimedOrderId === "inventory-not-verified") return errorResponse("Stock for one or more products has not been physically verified. Please contact support before ordering.", 409);
+    if (claimedOrderId === "insufficient-stock") return errorResponse("One or more product variants no longer have enough inventory. Please review your cart.", 409);
     if (claimedOrderId !== orderId) {
       if (!claimedOrderId) return errorResponse("This order request is already being processed. Check My Orders before retrying.", 409);
       const prior = await adminDb.collection("orders").doc(claimedOrderId).get();
       const priorData = prior.data() ?? {};
       const priorPricing = priorData.pricing && typeof priorData.pricing === "object" ? priorData.pricing as Record<string, unknown> : {};
-      return NextResponse.json({ success: true, orderSaved: true, replayed: true, orderId: claimedOrderId, createdAt: isoDate(priorData.createdAt), total: Number(priorPricing.total) || 0, paymentStatus: "pending", fulfillment: { status: fulfillmentState(priorData.fulfillment) }, message: "This checkout request was already saved." }, { status: 200 });
+      return NextResponse.json({ success: true, orderSaved: true, replayed: true, orderId: claimedOrderId, createdAt: isoDate(priorData.createdAt), total: Number(priorPricing.total) || 0, paymentStatus: (priorData.payment as { status?: string } | undefined)?.status || "pending", paymentMethod: (priorData.payment as { method?: string } | undefined)?.method || "", fulfillment: { status: fulfillmentState(priorData.fulfillment) }, message: "This checkout request was already saved." }, { status: 200 });
     }
     debug("firestore order.set completed", orderSetStartedAt);
 
-    const fulfillment = { status: "verification_pending", message: "Your order has been received and is awaiting confirmation." };
-    debug("final response returned: 201; order awaiting confirmation");
-    return NextResponse.json({ success: true, orderSaved: true, orderId, createdAt: eventTimestamp.toISOString(), total, shippingCharge: selectedRate.shippingCharge, paymentStatus: "pending", fulfillment, message: fulfillment.message }, { status: 201 });
+    const fulfillment = input.paymentMethod === "cod"
+      ? { status: "cod_pending_confirmation", message: "Your COD request is received and awaits confirmation. Payment is due on delivery if the order is accepted." }
+      : { status: "pending_payment", message: "Your order is saved and awaits verified Razorpay payment." };
+    debug("final response returned: 201; order saved");
+    return NextResponse.json({ success: true, orderSaved: true, orderId, createdAt: eventTimestamp.toISOString(), total, shippingCharge: selectedRate.shippingCharge, paymentStatus: input.paymentMethod === "cod" ? "collect_on_delivery" : "pending", paymentMethod: orderData.payment.method, fulfillment, message: fulfillment.message }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not place your order. Please try again.";
     const status = message.startsWith("Firebase Admin is not configured") ? 503 : 500;
@@ -237,7 +263,10 @@ export async function GET(request: Request) {
           return [{ status: normalizeOrderStatus(event.status), timestamp: isoDate(event.timestamp), note: typeof event.note === "string" ? event.note : null }];
         }) : [],
         items, pricing: { subtotal: Number(pricing.subtotal) || 0, shipping: Number(pricing.shipping) || 0, discount: Number(pricing.discount) || 0, total: Number(pricing.total) || 0 },
-        payment: { method: typeof payment.method === "string" ? payment.method : "", status: typeof payment.status === "string" ? payment.status : "pending" },
+        payment: {
+          method: typeof data.paymentMethod === "string" ? data.paymentMethod.toLowerCase() : typeof payment.method === "string" ? payment.method : "",
+          status: typeof data.paymentStatus === "string" ? data.paymentStatus.toLowerCase() : typeof payment.status === "string" ? payment.status : "pending",
+        },
         shipping: {
           provider: typeof shipping.provider === "string" ? shipping.provider : null,
           courier: typeof shipping.courier === "string" ? shipping.courier : null,

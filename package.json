@@ -6,7 +6,9 @@
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test",
+    "test:emulator": "firebase emulators:exec --config firebase.emulator.json --project demo-koshi-fresh --only firestore \"node --test tests/firestore-inventory.emulator.test.mjs\""
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.16",

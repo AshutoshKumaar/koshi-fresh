@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/utils/cn";
 
 export interface PriceProps extends React.HTMLAttributes<HTMLDivElement> {
-  price: number;
+  price?: number;
   originalPrice?: number;
   size?: "sm" | "md" | "lg";
   showDiscount?: boolean;
@@ -16,6 +16,9 @@ export function Price({
   showDiscount = true,
   ...props
 }: PriceProps) {
+  if (price === undefined || !Number.isFinite(price)) {
+    return <div className={cn("font-sans text-sm font-semibold text-stone", className)} {...props}>Price unavailable</div>;
+  }
   const sizeClasses = {
     sm: "text-sm",
     md: "text-base md:text-lg",

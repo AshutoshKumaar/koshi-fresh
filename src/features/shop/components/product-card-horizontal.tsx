@@ -71,7 +71,7 @@ export function ProductCardHorizontal({
         <div className="text-right min-w-[70px]">
           <span className="text-xs text-stone font-sans block">Total</span>
           <span className="text-base font-sans font-semibold text-forest">
-            ₹{selectedVariant.price * quantity}
+            ₹{selectedVariant.price !== undefined ? selectedVariant.price * quantity : "Price unavailable"}
           </span>
         </div>
 

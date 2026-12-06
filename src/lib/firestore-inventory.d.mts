@@ -1,0 +1,4 @@
+export function reserveInventoryInTransaction(transaction: unknown, inventoryCollection: unknown, requestedBySku: Map<string, number>, updatedAt: unknown): Promise<{ ok: boolean; reason?: string }>;
+export function releaseInventoryInTransaction(transaction: unknown, inventoryCollection: unknown, entries: Array<{ sku: string; quantity: number }>, updatedAt: unknown): Promise<{ ok: boolean }>;
+export function commitInventoryInTransaction(transaction: unknown, inventoryCollection: unknown, entries: Array<{ sku: string; quantity: number }>, updatedAt: unknown): Promise<{ ok: boolean }>;
+export function restockInventoryInTransaction(transaction: unknown, inventoryCollection: unknown, entries: Array<{ sku: string; quantity: number }>, updatedAt: unknown): Promise<{ ok: boolean; items?: Array<{ sku: string; quantity: number; previousQuantity: number; newQuantity: number }> }>;

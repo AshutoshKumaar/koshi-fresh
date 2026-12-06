@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { Mail, Phone, MapPin, Send, ShieldCheck, Clock } from "lucide-react";
+import { Mail, Phone, Send, ShieldCheck, Clock } from "lucide-react";
 
 export default function ContactPage() {
   const [formData, setFormData] = React.useState({
@@ -19,11 +19,11 @@ export default function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const subject = encodeURIComponent(`${formData.subject} — Koshi Fresh`);
+    const body = encodeURIComponent(`Name: ${formData.name}\nEmail: ${formData.email}\nPhone: ${formData.phone || "Not provided"}\n\n${formData.message}`);
+    window.location.href = `mailto:support@koshifresh.com?subject=${subject}&body=${body}`;
     setIsSubmitted(true);
-    toast({
-      title: "Message Sent Successfully! ✨",
-      description: "Thank you for reaching out to Koshi Fresh. Our team will contact you within 24 hours.",
-    });
+    toast({ title: "Continue in your email app", description: "Review and send the message there to reach Koshi Fresh support." });
   };
 
   return (
@@ -72,9 +72,7 @@ export default function ContactPage() {
                   </div>
                   <div>
                     <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Customer Care Hotline</span>
-                    <a href="tel:+919876543210" className="text-stone text-sm font-light hover:text-forest transition-colors">
-                      +91 98765 43210
-                    </a>
+                    <span className="text-stone text-sm font-light">Email support for order and product questions.</span>
                   </div>
                 </div>
 
@@ -88,18 +86,6 @@ export default function ContactPage() {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 pt-3 border-t border-sand/40">
-                  <div className="p-3 bg-forest/10 rounded-xl text-forest shrink-0">
-                    <MapPin className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Farm Origin & HQ</span>
-                    <span className="text-stone text-sm font-light leading-relaxed block">
-                      Koshi Fresh Sourcing Co-op Hub,<br />
-                      Madhubani, Mithilanchal, Bihar – 847211
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -125,7 +111,7 @@ export default function ContactPage() {
                   </div>
                   <h3 className="font-serif text-2xl font-bold text-obsidian">Thank You!</h3>
                   <p className="text-stone text-sm font-light max-w-sm mx-auto">
-                    Your message has been received. Our customer relationship executive will get back to you shortly.
+                    Your email app should open with this message prepared. Send it there to contact support. If it did not open, email support@koshifresh.com directly.
                   </p>
                   <button
                     onClick={() => setIsSubmitted(false)}

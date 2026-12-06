@@ -14,6 +14,8 @@ export type OrderStatus = typeof ORDER_STATUS_FLOW[number] | "cancelled" | "rto"
 export function normalizeOrderStatus(value: unknown): OrderStatus {
   const status = typeof value === "string" ? value.toLowerCase().trim().replaceAll(" ", "_") : "";
   if (status === "placed" || status === "created" || status === "verification_pending" || status === "pending" || status === "creation_failed" || status === "setup_required") return "verification_pending";
+  if (status === "pending_payment" || status === "cod_pending_confirmation") return "verification_pending";
+  if (status === "cod_confirmed") return "confirmed";
   if (status === "confirmed") return "confirmed";
   if (status === "processing" || status === "preparing") return "preparing";
   if (status === "shipped" || status === "awb_assigned" || status === "ready_to_ship") return "shipped";
