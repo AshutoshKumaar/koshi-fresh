@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { capturedPaymentDisposition } from "./inventory-rules.mjs";
-import { commitInventoryInTransaction } from "./firestore-inventory.mjs";
-import { capturedReservationOutcome, classifyRazorpayOrderSchema } from "./order-lifecycle.mjs";
+import { commitInventoryInTransaction, releaseInventoryInTransaction } from "./firestore-inventory.mjs";
+import { canReleaseExpiredPrepaid, capturedReservationOutcome, classifyRazorpayOrderSchema, paymentExpiryTime } from "./order-lifecycle.mjs";
 
 function reservationEntries(data) {
   const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
@@ -14,6 +14,43 @@ function reservationEntries(data) {
   return [...grouped].map(([sku, quantity]) => ({ sku, quantity }));
 }
 
+export async function releaseExpiredPrepaidInTransaction(transaction, orderRef, data, inventoryCollection, now = Date.now()) {
+  const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
+  if (!canReleaseExpiredPrepaid({
+    method: data.paymentMethod ?? payment.method,
+    paymentRecordMethod: payment.method,
+    paymentStatus: data.paymentStatus ?? payment.status,
+    paymentRecordStatus: payment.status,
+    paymentPending: data.paymentPending,
+    orderStatus: data.orderStatus,
+    expiresAt: paymentExpiryTime(data.paymentExpiresAt),
+    now,
+  })) return false;
+
+  const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
+  const entries = reservationEntries(data);
+  if (entries === null) return false;
+  if (entries.length && reservation.status === "reserved") {
+    const result = await releaseInventoryInTransaction(transaction, inventoryCollection, entries, FieldValue.serverTimestamp());
+    if (!result.ok) return false;
+    transaction.update(orderRef, { "inventoryReservation.status": "released", "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: "RELEASED" });
+  } else if (entries.length && reservation.status !== "released") {
+    return false;
+  }
+
+  transaction.update(orderRef, {
+    "payment.status": "failed",
+    "payment.failureReason": "Payment window expired",
+    paymentPending: false,
+    paymentStatus: "FAILED",
+    paymentExpiresAt: FieldValue.delete(),
+    "payment.checkoutLease": FieldValue.delete(),
+    paymentExpiredAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return true;
+}
+
 /** Shared paid transition used by webhook and browser verification transactions. */
 export async function applyCurrentCapturedPaymentInTransaction(transaction, orderRef, data, paymentId, razorpayOrderId, inventoryCollection) {
   const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
@@ -21,6 +58,8 @@ export async function applyCurrentCapturedPaymentInTransaction(transaction, orde
   const disposition = capturedPaymentDisposition(payment.status, knownPaymentId, paymentId);
   if (disposition.alreadyPaid) return { applied: false, duplicate: true, samePayment: disposition.samePayment, reason: disposition.samePayment ? "same_payment" : "different_payment_already_paid" };
   const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
+  const expiryAt = paymentExpiryTime(data.paymentExpiresAt);
+  const expiredWithoutActiveReservation = expiryAt > 0 && expiryAt <= Date.now() && reservation.status !== "reserved";
   const entries = reservationEntries(data);
   let commitSucceeded = false;
   if (entries?.length && reservation.status === "reserved") {
@@ -28,9 +67,12 @@ export async function applyCurrentCapturedPaymentInTransaction(transaction, orde
     commitSucceeded = result.ok;
   }
   const hasOrderItems = Array.isArray(data.items) && data.items.length > 0;
-  const outcome = entries === null || (hasOrderItems && entries.length === 0)
+  const reservationOutcome = entries === null || (hasOrderItems && entries.length === 0)
     ? { status: "needs_manual_review", manualReview: true }
     : capturedReservationOutcome(reservation.status, entries.length, commitSucceeded);
+  const outcome = expiredWithoutActiveReservation
+    ? { status: "needs_manual_review", manualReview: true }
+    : reservationOutcome;
   transaction.update(orderRef, {
     "payment.method": "razorpay", "payment.status": "paid", "payment.transactionId": paymentId,
     "payment.razorpayOrderId": razorpayOrderId, "payment.paidAt": FieldValue.serverTimestamp(),

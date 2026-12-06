@@ -6,7 +6,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { reserveInventoryInTransaction, releaseInventoryInTransaction, commitInventoryInTransaction } from "../src/lib/firestore-inventory.mjs";
 import { restockInventoryOnceInTransaction } from "../src/lib/inventory-restock.mjs";
 import { applyRefundWebhookInTransaction, reserveRefundRequestInTransaction } from "../src/lib/refund-lifecycle.mjs";
-import { applyCurrentCapturedPaymentInTransaction, applyLegacyCapturedPaymentInTransaction, applyLegacyPaymentFailureInTransaction } from "../src/lib/payment-compatibility.mjs";
+import { applyCurrentCapturedPaymentInTransaction, applyLegacyCapturedPaymentInTransaction, applyLegacyPaymentFailureInTransaction, releaseExpiredPrepaidInTransaction } from "../src/lib/payment-compatibility.mjs";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
 const suite = emulatorHost ? test : test.skip;
@@ -53,6 +53,55 @@ suite("Firestore Emulator releases an unpaid reservation once", async () => {
   assert.equal(saved.get("quantity"), 4);
   assert.equal(saved.get("reservedQuantity"), 0);
   await ref.delete();
+});
+
+suite("Firestore Emulator expires an unpaid prepaid reservation exactly once", async () => {
+  const id = "expired-" + randomUUID();
+  const sku = "expired-stock-" + randomUUID();
+  const orderRef = db.collection("orders").doc(id);
+  const stockRef = inventory.doc(sku);
+  await stockRef.create({ sku, quantity: 5, reservedQuantity: 2, physicalStockVerified: true, physicalStockVerifiedAt: Timestamp.now() });
+  await orderRef.create({
+    paymentMethod: "PREPAID", paymentStatus: "PENDING", payment: { method: "razorpay", status: "pending", razorpayOrderId: "provider-expired" },
+    paymentPending: true, paymentExpiresAt: Timestamp.fromMillis(Date.now() - 1000), orderStatus: "pending_payment",
+    inventoryReservation: { status: "reserved", items: [{ sku, quantity: 2 }] }, reservationStatus: "RESERVED",
+  });
+  const release = () => db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(orderRef);
+    return releaseExpiredPrepaidInTransaction(transaction, orderRef, snapshot.data(), inventory);
+  });
+  assert.equal(await release(), true);
+  assert.equal(await release(), false);
+  const savedOrder = await orderRef.get();
+  const savedStock = await stockRef.get();
+  assert.equal(savedOrder.get("payment.status"), "failed");
+  assert.equal(savedOrder.get("inventoryReservation.status"), "released");
+  assert.equal(savedStock.get("quantity"), 5);
+  assert.equal(savedStock.get("reservedQuantity"), 0);
+  await Promise.all([orderRef.delete(), stockRef.delete()]);
+});
+
+suite("Firestore Emulator preserves paid and COD reservations during expiry checks", async () => {
+  for (const [method, paymentStatus, nestedStatus] of [["PREPAID", "PENDING", "paid"], ["COD", "COLLECT_ON_DELIVERY", "collect_on_delivery"]]) {
+    const id = "protected-" + randomUUID();
+    const sku = "protected-stock-" + randomUUID();
+    const orderRef = db.collection("orders").doc(id);
+    const stockRef = inventory.doc(sku);
+    await stockRef.create({ sku, quantity: 5, reservedQuantity: 1, physicalStockVerified: true, physicalStockVerifiedAt: Timestamp.now() });
+    await orderRef.create({
+      paymentMethod: method, paymentStatus, payment: { method: method === "COD" ? "cod" : "razorpay", status: nestedStatus },
+      paymentPending: true, paymentExpiresAt: Timestamp.fromMillis(Date.now() - 1000), orderStatus: method === "COD" ? "cod_confirmed" : "pending_payment",
+      inventoryReservation: { status: "reserved", items: [{ sku, quantity: 1 }] }, reservationStatus: "RESERVED",
+    });
+    const result = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(orderRef);
+      return releaseExpiredPrepaidInTransaction(transaction, orderRef, snapshot.data(), inventory);
+    });
+    assert.equal(result, false);
+    assert.equal((await stockRef.get()).get("reservedQuantity"), 1);
+    assert.equal((await orderRef.get()).get("paymentPending"), true);
+    await Promise.all([orderRef.delete(), stockRef.delete()]);
+  }
 });
 
 suite("Firestore Emulator applies a legacy capture once without changing historical snapshots", async () => {

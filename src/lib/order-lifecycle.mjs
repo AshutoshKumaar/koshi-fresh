@@ -84,6 +84,29 @@ export function shouldExpireCod({ orderStatus, method, expiresAt, now = Date.now
   return orderStatus === "cod_pending_confirmation" && canonicalPaymentMethod(method) === "COD" && Number.isFinite(expiresAt) && expiresAt <= now;
 }
 
+export function paymentExpiryTime(value) {
+  if (Number.isFinite(value)) return Number(value);
+  if (value instanceof Date) return value.getTime();
+  if (value && typeof value.toDate === "function") {
+    const date = value.toDate();
+    return date instanceof Date ? date.getTime() : 0;
+  }
+  return 0;
+}
+
+export function canReleaseExpiredPrepaid({ method, paymentRecordMethod, paymentStatus, paymentRecordStatus, paymentPending, orderStatus, expiresAt, now = Date.now() }) {
+  const paymentStatuses = [paymentStatus, paymentRecordStatus].filter((value) => typeof value === "string").map((value) => value.toLowerCase());
+  const methods = [method, paymentRecordMethod].filter((value) => value !== undefined && value !== null);
+  return canonicalPaymentMethod(method) === "PREPAID"
+    && methods.every((value) => canonicalPaymentMethod(value) === "PREPAID")
+    && paymentPending === true
+    && !paymentStatuses.some((status) => status === "paid" || status === "refunded")
+    && ["pending_payment", "verification_pending"].includes(orderStatus)
+    && Number.isFinite(expiresAt)
+    && expiresAt > 0
+    && expiresAt <= now;
+}
+
 export function codPaymentStatusAfterDelivery(method) {
   return canonicalPaymentMethod(method) === "COD" ? "COLLECT_ON_DELIVERY" : null;
 }

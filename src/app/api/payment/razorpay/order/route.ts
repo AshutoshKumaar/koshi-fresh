@@ -4,7 +4,8 @@ import { authenticatedUid, OrderAccessError } from "@/lib/order-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { applyCapturedPayment, expiryDate, razorpayKeyId, razorpayRequest, releaseExpiredReservation } from "@/lib/razorpay";
 import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
-import { canCreateRazorpayOrder } from "@/lib/order-lifecycle.mjs";
+import { canCreateRazorpayOrder, paymentExpiryTime } from "@/lib/order-lifecycle.mjs";
+import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
 
 export const runtime = "nodejs";
 
@@ -24,8 +25,11 @@ export async function POST(request: Request) {
     if (!canCreateRazorpayOrder(order.paymentMethod ?? payment.method) || payment.method !== "razorpay") return NextResponse.json({ success: false, message: "This order is not a prepaid Razorpay order." }, { status: 409 });
     if (order.orderStatus === "cancelled" || typeof order.cancellationReason === "string") return NextResponse.json({ success: false, message: "This order was cancelled and cannot be paid. Start a new checkout." }, { status: 409 });
     if (payment.status === "paid") return NextResponse.json({ success: false, paid: true, message: "This order is already paid." }, { status: 409 });
-    if (order.paymentExpiresAt && typeof order.paymentExpiresAt === "object" && "toDate" in order.paymentExpiresAt && (order.paymentExpiresAt as { toDate: () => Date }).toDate().getTime() <= Date.now()) {
-      return NextResponse.json({ success: false, expired: true, message: "This payment session expired. Start checkout again to reserve stock." }, { status: 410 });
+    const expiryState = await reconcileExpiredPrepaidOrder(ref);
+    if (expiryState !== "not_expired") {
+      if (expiryState === "paid" || expiryState === "captured") return NextResponse.json({ success: false, paid: true, message: "This order has already been paid." }, { status: 409 });
+      if (expiryState === "expired") return NextResponse.json({ success: false, expired: true, message: "This payment session expired. Start checkout again to reserve stock." }, { status: 410 });
+      return NextResponse.json({ success: false, pending: true, message: expiryState === "manual_review" ? "Payment details need review before this order can be retried." : "Payment status is still being confirmed. Check My Orders before retrying." }, { status: 409 });
     }
 
     const amount = Math.round(Number((order.pricing as Record<string, unknown> | undefined)?.total) * 100);
@@ -97,6 +101,7 @@ export async function POST(request: Request) {
         if (!current.exists || current.get("userId") !== uid) return "missing";
         const currentPayment = current.get("payment") as Record<string, unknown>;
         if (currentPayment?.status === "paid") return "paid";
+        if (paymentExpiryTime(current.get("paymentExpiresAt")) > 0 && paymentExpiryTime(current.get("paymentExpiresAt")) <= Date.now()) return "expired";
         const lease = currentPayment?.checkoutLease as { expiresAt?: { toDate?: () => Date }; token?: string } | undefined;
         if (lease?.token && lease.token !== body.leaseId && lease.expiresAt?.toDate && lease.expiresAt.toDate().getTime() > Date.now()) return "busy";
         const currentData = current.data() ?? {};
@@ -123,6 +128,12 @@ export async function POST(request: Request) {
         return "ready";
       });
       if (leaseState === "stock-unavailable") return NextResponse.json({ success: false, message: "Stock could not be safely reserved for this retry. Please contact support; no payment window was opened." }, { status: 409 });
+      if (leaseState === "expired") {
+        const reconciled = await reconcileExpiredPrepaidOrder(ref);
+        if (reconciled === "captured" || reconciled === "paid") return NextResponse.json({ success: false, paid: true, message: "This order has already been paid." }, { status: 409 });
+        if (reconciled === "expired") return NextResponse.json({ success: false, expired: true, message: "This payment session expired. Start checkout again to reserve stock." }, { status: 410 });
+        return NextResponse.json({ success: false, pending: true, message: "Payment status is still being confirmed. Check My Orders before retrying." }, { status: 409 });
+      }
       if (leaseState !== "ready") return NextResponse.json({ success: false, paid: leaseState === "paid", message: leaseState === "busy" ? "Payment is already open in another checkout window." : "Order not found." }, { status: leaseState === "busy" ? 409 : leaseState === "paid" ? 409 : 404 });
     }
     return NextResponse.json({ success: true, keyId: razorpayKeyId(), razorpayOrderId: providerOrderId, amount, currency: "INR", orderId: body.orderId });

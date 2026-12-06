@@ -4,7 +4,7 @@ import { FieldValue, type DocumentReference, type Transaction } from "firebase-a
 import { getAdminDb } from "@/lib/firebase-admin";
 import { safeHexSignatureMatch } from "@/lib/order-lifecycle.mjs";
 import { commitInventoryInTransaction, releaseInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
-import { applyCurrentCapturedPaymentInTransaction } from "@/lib/payment-compatibility.mjs";
+import { applyCurrentCapturedPaymentInTransaction, releaseExpiredPrepaidInTransaction } from "@/lib/payment-compatibility.mjs";
 
 const API_ROOT = "https://api.razorpay.com/v1";
 const PREPAID_EXPIRY_MS = 30 * 60 * 1000;
@@ -131,19 +131,8 @@ export async function releaseExpiredReservation(orderRef: DocumentReference, raz
     if (!snapshot.exists) return false;
     const data = snapshot.data() ?? {};
     const payment = data.payment && typeof data.payment === "object" ? data.payment as Record<string, unknown> : {};
-    const expiry = data.paymentExpiresAt && typeof data.paymentExpiresAt === "object" && "toDate" in data.paymentExpiresAt
-      ? (data.paymentExpiresAt as { toDate: () => Date }).toDate().getTime() : 0;
-    if (payment.status === "paid" || payment.status === "refunded" || expiry > Date.now()) return false;
     const storedOrderId = payment.razorpayOrderId;
     if (storedOrderId && storedOrderId !== razorpayOrderId) return false;
-    const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation as Record<string, unknown> : {};
-    if (reservation.status === "reserved") await mutateInventoryReservation(transaction, orderRef, data, "release");
-    transaction.update(orderRef, {
-      "payment.status": "failed", "payment.failureReason": "Payment window expired", paymentPending: false,
-      paymentStatus: "FAILED",
-      paymentExpiresAt: FieldValue.delete(), "payment.checkoutLease": FieldValue.delete(),
-      paymentExpiredAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-    });
-    return true;
+    return releaseExpiredPrepaidInTransaction(transaction, orderRef, data, db.collection("inventory"));
   });
 }

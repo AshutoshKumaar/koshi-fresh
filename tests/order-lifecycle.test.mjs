@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { reserveAvailable, releaseReserved, commitReserved, capturedPaymentDisposition } from "../src/lib/inventory-rules.mjs";
 import {
   canCancelBeforeDispatch, canConfirmCod, canCreateRazorpayOrder, canDispatchOrder, canProcessOrder,
-  capturedReservationOutcome, codCollectionDecision, codPaymentStatusAfterDelivery,
+  canReleaseExpiredPrepaid, capturedReservationOutcome, codCollectionDecision, codPaymentStatusAfterDelivery,
   codReturnRequiresReturnWorkflow, classifyRazorpayOrderSchema, legacyCapturedPaymentDecision,
   razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
   safeHexSignatureMatch, shouldExpireCod,
@@ -24,6 +24,15 @@ test("PREPAID: failure and expiry release without reducing on-hand quantity", ()
     const result = releaseReserved({ ...verified, reservedQuantity: 1 }, 1);
     assert.deepEqual(result, { ok: true, quantity: 2, reserved: 0 }, reason);
   }
+});
+
+test("expired prepaid release requires an expired pending prepaid order and never releases paid or COD reservations", () => {
+  const expiredPending = { method: "PREPAID", paymentRecordMethod: "razorpay", paymentStatus: "PENDING", paymentRecordStatus: "pending", paymentPending: true, orderStatus: "pending_payment", expiresAt: 10, now: 10 };
+  assert.equal(canReleaseExpiredPrepaid(expiredPending), true);
+  assert.equal(canReleaseExpiredPrepaid({ ...expiredPending, paymentRecordStatus: "paid" }), false);
+  assert.equal(canReleaseExpiredPrepaid({ ...expiredPending, paymentRecordMethod: "cod" }), false);
+  assert.equal(canReleaseExpiredPrepaid({ ...expiredPending, expiresAt: 11 }), false);
+  assert.equal(canReleaseExpiredPrepaid({ ...expiredPending, paymentPending: false }), false);
 });
 
 test("PREPAID: duplicate webhook is idempotent for the same captured payment", () => {

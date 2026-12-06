@@ -12,6 +12,7 @@ import {
 } from "@/lib/order-lifecycle.mjs";
 import { applyRefundWebhookInTransaction } from "@/lib/refund-lifecycle.mjs";
 import { applyLegacyCapturedPaymentInTransaction, applyLegacyPaymentFailureInTransaction } from "@/lib/payment-compatibility.mjs";
+import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
 
 export const runtime = "nodejs";
 
@@ -86,6 +87,14 @@ export async function POST(request: Request) {
     const expectedAmount = Math.round(Number((orderData.pricing as Record<string, unknown> | undefined)?.total) * 100);
     if (!Number.isSafeInteger(expectedAmount) || expectedAmount <= 0 || providerOrder.amount !== expectedAmount || providerOrder.currency !== "INR") {
       return recordManualReview(db, eventRef, event, providerOrderId, "Razorpay order amount or currency does not match the saved order.");
+    }
+
+    const capturedEvent = event === "payment.captured" && paymentEntity?.status === "captured";
+    if (!capturedEvent) {
+      const expiryState = await reconcileExpiredPrepaidOrder(orderRef);
+      if (expiryState === "pending" || expiryState === "unresolved" || expiryState === "manual_review") {
+        return recordManualReview(db, eventRef, event, providerOrderId, "Expired payment could not be reconciled safely.");
+      }
     }
 
     let confirmedPayment = paymentEntity;

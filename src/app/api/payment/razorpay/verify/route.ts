@@ -10,6 +10,8 @@ import {
   resolveInternalOrderIdFromRazorpayOrder,
 } from "@/lib/order-lifecycle.mjs";
 import { applyLegacyCapturedPaymentInTransaction, applyLegacyPaymentFailureInTransaction } from "@/lib/payment-compatibility.mjs";
+import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
+import { paymentExpiryTime } from "@/lib/order-lifecycle.mjs";
 
 export const runtime = "nodejs";
 
@@ -57,6 +59,15 @@ export async function POST(request: Request) {
     }
     const providerPayment = await razorpayRequest<{ id: string; order_id: string; amount: number; currency: string; status: string; notes?: Record<string, string>; error_reason?: string }>(`/payments/${encodeURIComponent(paymentId)}`);
     if (!razorpayPaymentMatchesExpected(providerPayment, { paymentId, providerOrderId, amountPaise: expectedAmount, internalOrderId: orderId })) return NextResponse.json({ success: false, message: "Payment details do not match the saved order." }, { status: 400 });
+
+    const paymentWindowExpired = paymentExpiryTime(data.paymentExpiresAt) > 0 && paymentExpiryTime(data.paymentExpiresAt) <= Date.now();
+    if (paymentWindowExpired && providerPayment.status !== "captured") {
+      const expiryState = await reconcileExpiredPrepaidOrder(ref);
+      if (expiryState === "expired") return NextResponse.json({ success: false, expired: true, message: "This payment session expired before payment was confirmed. Contact support if your bank shows a debit." }, { status: 410 });
+      if (expiryState === "pending" || expiryState === "unresolved" || expiryState === "manual_review") {
+        return NextResponse.json({ success: false, pending: true, message: "This payment session has expired and is being safely reconciled. Check My Orders before retrying." }, { status: 409 });
+      }
+    }
 
     if (providerPayment.status !== "captured") {
       if (providerPayment.status === "failed") {

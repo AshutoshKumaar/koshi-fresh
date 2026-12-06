@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { normalizeOrderStatus, type OrderStatus } from "@/lib/order-status";
 import { releaseInventoryReservation } from "@/lib/razorpay";
 import { canCancelBeforeDispatch, canConfirmCod, canProcessOrder, canonicalPaymentMethod, codPaymentStatusAfterDelivery, codReturnRequiresReturnWorkflow } from "@/lib/order-lifecycle.mjs";
+import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
 
 export const runtime = "nodejs";
 
@@ -44,6 +45,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ order
       return NextResponse.json({ success: false, message: "That status cannot be set directly." }, { status: 400 });
     }
     const ref = getAdminDb().collection("orders").doc(orderId);
+    const beforeTransition = await ref.get();
+    if (beforeTransition.exists) {
+      const expiryState = await reconcileExpiredPrepaidOrder(ref);
+      if (["pending", "unresolved", "manual_review"].includes(expiryState)) {
+        return NextResponse.json({ success: false, message: "Payment has expired and is still being reconciled. Do not process or cancel this order yet." }, { status: 409 });
+      }
+    }
     let nextStatus: OrderStatus | null = null;
     await getAdminDb().runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
