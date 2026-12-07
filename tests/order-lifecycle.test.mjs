@@ -6,11 +6,18 @@ import {
   canCancelBeforeDispatch, canConfirmCod, canCreateRazorpayOrder, canDispatchOrder, canProcessOrder,
   canReleaseExpiredPrepaid, capturedReservationOutcome, codCollectionDecision, codPaymentStatusAfterDelivery,
   codReturnRequiresReturnWorkflow, classifyRazorpayOrderSchema, legacyCapturedPaymentDecision,
-  razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
+  hasOpenRazorpayPayment, razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
   safeHexSignatureMatch, shouldExpireCod,
 } from "../src/lib/order-lifecycle.mjs";
 
 const verified = { quantity: 2, reservedQuantity: 0, physicalStockVerified: true, physicalStockVerifiedAt: new Date() };
+
+test("PREPAID: retries keep reservations while any provider payment remains open", () => {
+  assert.equal(hasOpenRazorpayPayment([{ status: "authorized", created_at: 1 }]), true);
+  assert.equal(hasOpenRazorpayPayment([{ status: "created" }]), true);
+  assert.equal(hasOpenRazorpayPayment([{ status: "failed" }]), false);
+  assert.equal(hasOpenRazorpayPayment([]), false);
+});
 
 test("PREPAID: verified capture commits a reservation", () => {
   const reserved = reserveAvailable(verified, 1);

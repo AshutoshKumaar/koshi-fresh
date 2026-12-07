@@ -107,6 +107,11 @@ export function canReleaseExpiredPrepaid({ method, paymentRecordMethod, paymentS
     && expiresAt <= now;
 }
 
+/** A provider payment still open for authorization must never be released by a retry path. */
+export function hasOpenRazorpayPayment(payments) {
+  return Array.isArray(payments) && payments.some((payment) => payment && (payment.status === "created" || payment.status === "authorized"));
+}
+
 export function codPaymentStatusAfterDelivery(method) {
   return canonicalPaymentMethod(method) === "COD" ? "COLLECT_ON_DELIVERY" : null;
 }

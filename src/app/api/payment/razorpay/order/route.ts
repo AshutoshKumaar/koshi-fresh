@@ -2,9 +2,9 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { authenticatedUid, OrderAccessError } from "@/lib/order-access";
 import { getAdminDb } from "@/lib/firebase-admin";
-import { applyCapturedPayment, expiryDate, razorpayKeyId, razorpayRequest, releaseExpiredReservation } from "@/lib/razorpay";
+import { applyCapturedPayment, expiryDate, razorpayKeyId, razorpayRequest } from "@/lib/razorpay";
 import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
-import { canCreateRazorpayOrder, paymentExpiryTime } from "@/lib/order-lifecycle.mjs";
+import { canCreateRazorpayOrder, hasOpenRazorpayPayment, paymentExpiryTime } from "@/lib/order-lifecycle.mjs";
 import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
 
 export const runtime = "nodejs";
@@ -90,12 +90,9 @@ export async function POST(request: Request) {
         });
         return NextResponse.json({ success: true, paid: true, orderId: body.orderId });
       }
-      const stillPending = providerPayments.some((item) => (item.status === "created" || item.status === "authorized") && (item.created_at ?? Math.floor(Date.now() / 1000)) > Math.floor((Date.now() - 24 * 60 * 60_000) / 1000));
-      if (stillPending) return NextResponse.json({ success: false, pending: true, message: "A payment is still being confirmed. Check My Orders before retrying." }, { status: 409 });
-      if (providerPayments.some((item) => item.status === "created" || item.status === "authorized")) {
-        await releaseExpiredReservation(ref, existingOrderId);
-        return NextResponse.json({ success: false, expired: true, message: "This payment session expired. Start checkout again to reserve stock." }, { status: 410 });
-      }
+      // The shared reconciler owns expiry decisions. An open provider payment is
+      // never grounds to release stock here, even if its provider timestamp is old.
+      if (hasOpenRazorpayPayment(providerPayments)) return NextResponse.json({ success: false, pending: true, message: "A payment is still being confirmed. Check My Orders before retrying." }, { status: 409 });
       const leaseState = await db.runTransaction(async (transaction) => {
         const current = await transaction.get(ref);
         if (!current.exists || current.get("userId") !== uid) return "missing";
