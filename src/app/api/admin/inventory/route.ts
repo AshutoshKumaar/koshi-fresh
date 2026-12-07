@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 const TRACKED_BRANDS = new Set(["Koshi Fresh", "Madhur Phool Makhana", "Krishna Phool Makhana", "Madhuban Phool Makhana"]);
 
 function catalogRows() {
-  return PRODUCTS.filter((product) => product.storefrontVisible !== false && TRACKED_BRANDS.has(product.brand))
-    .flatMap((product) => product.variants.map((variant) => ({ sku: variant.id, brand: product.brand, product: product.name, slug: product.slug, variant: variant.displayLabel ?? variant.weight })));
+  return PRODUCTS.filter((product) => product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review" && TRACKED_BRANDS.has(product.brand))
+    .flatMap((product) => product.variants.filter((variant) => variant.inStock && Number.isFinite(variant.price)).map((variant) => ({ sku: variant.id, brand: product.brand, product: product.name, slug: product.slug, variant: variant.displayLabel ?? variant.weight })));
 }
 
 export async function GET(request: Request) {
@@ -21,7 +21,12 @@ export async function GET(request: Request) {
     const rows = catalogRows().map((row) => {
       const record = bySku.get(row.sku);
       const verified = record?.physicalStockVerified === true && Boolean(record?.physicalStockVerifiedAt);
-      return { ...row, exists: Boolean(record), databaseQuantity: record?.quantity ?? null, reservedQuantity: record?.reservedQuantity ?? 0, verified, verifiedAt: record?.physicalStockVerifiedAt?.toDate?.()?.toISOString?.() ?? null };
+      const reservedQuantity = record?.reservedQuantity ?? 0;
+      const databaseQuantity = record?.quantity ?? null;
+      const availableQuantity = Number.isSafeInteger(databaseQuantity) && databaseQuantity >= 0 && Number.isSafeInteger(reservedQuantity) && reservedQuantity >= 0
+        ? Math.max(0, databaseQuantity - reservedQuantity)
+        : null;
+      return { ...row, exists: Boolean(record), databaseQuantity, reservedQuantity, availableQuantity, verified, verifiedAt: record?.physicalStockVerifiedAt?.toDate?.()?.toISOString?.() ?? null };
     });
     const expected = new Set(rows.map((row) => row.sku));
     const unexpected = inventory.docs.filter((doc) => !expected.has(doc.id)).map((doc) => ({ sku: doc.id, databaseQuantity: doc.get("quantity") ?? null }));
@@ -46,20 +51,37 @@ export async function POST(request: Request) {
     await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
       const reserved = snapshot.exists ? snapshot.get("reservedQuantity") ?? 0 : 0;
-      if (!Number.isSafeInteger(reserved) || reserved < 0 || reserved > 0) throw new Error("This SKU has an active reservation. Resolve its pending orders before verifying a new physical count.");
+        const previousQuantity = snapshot.exists ? snapshot.get("quantity") : 0;
+        if (!Number.isSafeInteger(reserved) || reserved < 0 || !Number.isSafeInteger(previousQuantity) || previousQuantity < 0 || reserved > previousQuantity) {
+          throw new Error("This inventory record has invalid quantity or reservation data. Reconcile it before saving a physical count.");
+        }
+        if (snapshot.exists && snapshot.get("sku") !== undefined && snapshot.get("sku") !== catalog.sku) {
+          throw new Error("The stored SKU does not match its inventory document. Reconcile the mapping before saving a physical count.");
+        }
+        if (reserved > Number(body.physicalQuantity)) {
+          throw new Error("The reserved quantity exceeds the physical count. Reconcile affected orders before saving this count.");
+        }
       const fields = {
         sku: catalog.sku,
         quantity: Number(body.physicalQuantity),
-        reservedQuantity: 0,
         physicalStockVerified: true,
         physicalStockVerifiedAt: FieldValue.serverTimestamp(),
         physicalStockVerifiedBy: admin.uid,
         updatedAt: FieldValue.serverTimestamp(),
       };
-      if (snapshot.exists) transaction.update(ref, fields);
-      else transaction.create(ref, { ...fields, createdAt: FieldValue.serverTimestamp() });
+        if (snapshot.exists) transaction.update(ref, fields);
+        else transaction.create(ref, { ...fields, reservedQuantity: 0, createdAt: FieldValue.serverTimestamp() });
       const auditRef = db.collection("inventoryVerificationAudits").doc();
-      transaction.create(auditRef, { sku: catalog.sku, quantity: Number(body.physicalQuantity), verifiedBy: admin.uid, verifiedAt: FieldValue.serverTimestamp(), source: "admin_physical_count" });
+        transaction.create(auditRef, {
+          sku: catalog.sku,
+          previousQuantity: snapshot.exists ? previousQuantity : null,
+          quantity: Number(body.physicalQuantity),
+          reservedQuantity: reserved,
+          availableQuantity: Math.max(0, Number(body.physicalQuantity) - reserved),
+          verifiedBy: admin.uid,
+          verifiedAt: FieldValue.serverTimestamp(),
+          source: "admin_physical_count",
+        });
     });
     return NextResponse.json({ success: true, sku: catalog.sku, message: "Physical count saved and marked verified." });
   } catch (error) {

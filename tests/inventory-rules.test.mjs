@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { capturedPaymentDisposition, commitReserved, releaseReserved, reserveAvailable } from "../src/lib/inventory-rules.mjs";
+import { capturedPaymentDisposition, commitReserved, releaseReserved, reserveAvailable, verifiedAvailable } from "../src/lib/inventory-rules.mjs";
 
 const verifiedStock = (quantity, reservedQuantity = 0) => ({ quantity, reservedQuantity, physicalStockVerified: true, physicalStockVerifiedAt: new Date("2026-12-06T00:00:00Z") });
 
@@ -14,6 +14,10 @@ test("unverified database quantity is rejected", () => {
 
 test("insufficient stock is rejected", () => {
   assert.equal(reserveAvailable(verifiedStock(2, 1), 2).reason, "insufficient");
+});
+
+test("sellable quantity never goes below zero", () => {
+  assert.deepEqual(verifiedAvailable(verifiedStock(3, 5)), { ok: true, quantity: 3, reserved: 5, available: 0 });
 });
 
 test("concurrent reservations cannot oversell when transactions serialize", () => {

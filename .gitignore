@@ -30,8 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (explicitly allow safe templates)
 .env*
+!.env.example
+!.env.*.example
 
 # Firebase Admin service-account credentials
 /test-book-clone-firebase-adminsdk-fbsvc-5e26dbb431.json
@@ -42,3 +44,21 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local logs, temporary files and caches
+*.log
+*.tmp
+*.temp
+*.cache
+.cache/
+.turbo/
+
+# local operational artifacts (keep application scripts and source trackable)
+/reports/production-inventory-update-*.csv
+/reports/production-inventory-update-*.md
+/scripts/set-confirmed-inventory.mjs
+
+# common private credential files
+*service-account*.json
+*firebase-adminsdk*.json
+*.key

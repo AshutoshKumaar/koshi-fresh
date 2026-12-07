@@ -7,7 +7,7 @@ export function verifiedAvailable(record) {
   const reserved = record?.reservedQuantity === undefined ? 0 : record.reservedQuantity;
   if (record?.physicalStockVerified !== true || !hasTimestamp) return { ok: false, reason: "unverified" };
   if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(reserved) || reserved < 0) return { ok: false, reason: "invalid" };
-  return { ok: true, quantity, reserved, available: quantity - reserved };
+  return { ok: true, quantity, reserved, available: Math.max(0, quantity - reserved) };
 }
 
 export function reserveAvailable(record, requested) {
