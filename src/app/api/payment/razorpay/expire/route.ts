@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       const state = await reconcileExpiredPrepaidOrder(snapshot.ref);
       if (state === "expired") expired += 1;
       else if (state === "paid" || state === "captured") paid += 1;
-      else if (state === "pending" || state === "unresolved" || state === "manual_review") deferred += 1;
+      else if (state === "pending" || state === "resumable" || state === "unresolved" || state === "manual_review") deferred += 1;
     }
     const codOrders = await db.collection("orders").where("orderStatus", "==", "cod_pending_confirmation").limit(250).get();
     for (const orderSnapshot of codOrders.docs) {

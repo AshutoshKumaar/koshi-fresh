@@ -8,7 +8,7 @@ import { getCourierRates, ShiprocketError } from "@/lib/shiprocket";
 import { normalizeOrderStatus } from "@/lib/order-status";
 import { validateCheckoutField } from "@/lib/checkout-validation";
 import { expiryDate } from "@/lib/razorpay";
-import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
+import { createOrderOnceInTransaction } from "@/lib/order-create-once.mjs";
 import { COD_CONFIRMATION_TTL_MS } from "@/lib/order-lifecycle.mjs";
 
 export const runtime = "nodejs";
@@ -192,15 +192,10 @@ export async function POST(request: Request) {
       bySku.set(item.sku, (bySku.get(item.sku) ?? 0) + item.quantity);
       return bySku;
     }, new Map<string, number>());
-    const claimedOrderId = await adminDb.runTransaction(async (transaction) => {
-      const existingRequest = await transaction.get(finalRequestRef);
-      if (existingRequest.exists) return String(existingRequest.get("orderId") || "");
-      const reservation = await reserveInventoryInTransaction(transaction, adminDb.collection("inventory"), trackedQuantities, FieldValue.serverTimestamp());
-      if (!reservation.ok) return reservation.reason === "insufficient" ? "insufficient-stock" : "inventory-not-verified";
-      transaction.create(orderRef, orderData);
-      transaction.create(finalRequestRef, { orderId, userId: decoded.uid, state: "order_created", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-      return orderId;
-    });
+    const claimedOrderId = await adminDb.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
+      requestRef: finalRequestRef, orderRef, orderId, userId: decoded.uid, orderData,
+      inventoryCollection: adminDb.collection("inventory"), trackedQuantities,
+    }));
     if (claimedOrderId === "inventory-not-verified") return errorResponse("Stock for one or more products has not been physically verified. Please contact support before ordering.", 409);
     if (claimedOrderId === "insufficient-stock") return errorResponse("One or more product variants no longer have enough inventory. Please review your cart.", 409);
     if (claimedOrderId !== orderId) {

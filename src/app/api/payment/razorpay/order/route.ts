@@ -4,8 +4,9 @@ import { authenticatedUid, OrderAccessError } from "@/lib/order-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { applyCapturedPayment, expiryDate, razorpayKeyId, razorpayRequest } from "@/lib/razorpay";
 import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
-import { canCreateRazorpayOrder, hasOpenRazorpayPayment, paymentExpiryTime } from "@/lib/order-lifecycle.mjs";
+import { canCreateRazorpayOrder, paymentExpiryTime, razorpayRetryDisposition } from "@/lib/order-lifecycle.mjs";
 import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
+import { leaseExistingRazorpayPaymentInTransaction } from "@/lib/payment-retry.mjs";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     if (order.orderStatus === "cancelled" || typeof order.cancellationReason === "string") return NextResponse.json({ success: false, message: "This order was cancelled and cannot be paid. Start a new checkout." }, { status: 409 });
     if (payment.status === "paid") return NextResponse.json({ success: false, paid: true, message: "This order is already paid." }, { status: 409 });
     const expiryState = await reconcileExpiredPrepaidOrder(ref);
-    if (expiryState !== "not_expired") {
+    if (expiryState !== "not_expired" && expiryState !== "resumable") {
       if (expiryState === "paid" || expiryState === "captured") return NextResponse.json({ success: false, paid: true, message: "This order has already been paid." }, { status: 409 });
       if (expiryState === "expired") return NextResponse.json({ success: false, expired: true, message: "This payment session expired. Start checkout again to reserve stock." }, { status: 410 });
       return NextResponse.json({ success: false, pending: true, message: expiryState === "manual_review" ? "Payment details need review before this order can be retried." : "Payment status is still being confirmed. Check My Orders before retrying." }, { status: 409 });
@@ -90,9 +91,24 @@ export async function POST(request: Request) {
         });
         return NextResponse.json({ success: true, paid: true, orderId: body.orderId });
       }
-      // The shared reconciler owns expiry decisions. An open provider payment is
-      // never grounds to release stock here, even if its provider timestamp is old.
-      if (hasOpenRazorpayPayment(providerPayments)) return NextResponse.json({ success: false, pending: true, message: "A payment is still being confirmed. Check My Orders before retrying." }, { status: 409 });
+      // Resume a created attempt through the same Razorpay order. Keep the
+      // existing reservation and use a fresh lease so a stale dismiss callback
+      // cannot release the lease for the customer's newer checkout window.
+      const retryDisposition = razorpayRetryDisposition(providerPayments);
+      if (retryDisposition === "authorized") {
+        return NextResponse.json({ success: false, pending: true, message: "Razorpay has authorized this payment and is waiting for confirmation. Your order and stock remain on hold; do not start another payment." }, { status: 409 });
+      }
+      if (retryDisposition === "resumable") {
+        const resumed = await db.runTransaction((transaction) => leaseExistingRazorpayPaymentInTransaction(transaction, ref, {
+          userId: uid, providerOrderId: existingOrderId, leaseId: body.leaseId, paymentExpiresAt: expiryDate(),
+        }));
+        if (resumed === "paid") return NextResponse.json({ success: true, paid: true, orderId: body.orderId });
+        if (resumed !== "resumed") {
+          const message = resumed === "busy" ? "This payment is already open in another checkout window. Finish or close that window before resuming." : resumed === "stock-unavailable" ? "The existing reservation is not safe to resume. Contact support before trying again." : "This payment attempt changed while it was being resumed. Refresh My Orders and check its status.";
+          return NextResponse.json({ success: false, pending: resumed === "busy" || resumed === "blocked", message }, { status: 409 });
+        }
+        return NextResponse.json({ success: true, resumed: true, keyId: razorpayKeyId(), razorpayOrderId: existingOrderId, amount, currency: "INR", orderId: body.orderId });
+      }
       const leaseState = await db.runTransaction(async (transaction) => {
         const current = await transaction.get(ref);
         if (!current.exists || current.get("userId") !== uid) return "missing";

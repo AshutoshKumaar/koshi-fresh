@@ -7,14 +7,15 @@ import { ArrowLeft, PackageCheck, Truck } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { OrderProgress, type OrderHistoryEvent } from "@/components/account/order-progress";
 import { useAuth } from "@/context/auth-context";
+import { ResumePrepaidPayment } from "@/components/account/resume-prepaid-payment";
 import { normalizeOrderStatus, orderStatusLabel, orderStatusMessage } from "@/lib/order-status";
 
 type Detail = {
-  orderId: string; createdAt: string | null; orderStatus: string; statusHistory: OrderHistoryEvent[];
+  orderId: string; createdAt: string | null; orderStatus: string; lifecycleStatus: string; statusHistory: OrderHistoryEvent[];
   customer?: { businessName: string | null; gstin: string | null };
   items: Array<{ name: string; quantity: number; price: number; weight: string; image: string | null }>;
   pricing: { subtotal: number; shipping: number; discount: number; total: number };
-  payment: { method: string; status: string };
+  payment: { method: string; status: string; pending: boolean };
   address: { addressLine1: string; addressLine2: string; landmark: string; city: string; state: string; pincode: string; country: string };
   shipping: { courier: string | null; courierId: number | null; awb: string | null; trackingUrl: string | null; status: string | null; estimatedDeliveryDate: string | null; shipmentId: string | null; shiprocketStatus: string | null };
 };
@@ -90,6 +91,7 @@ export default function OrderDetailsPage() {
     <section className="rounded-3xl border border-sand/60 bg-white p-5 shadow-premium-sm sm:p-8"><h2 className="mb-3 font-serif text-lg font-bold text-obsidian">Items</h2><div className="divide-y divide-sand/50">{order.items.map((item, index) => <div key={`${item.name}-${index}`} className="flex justify-between gap-4 py-4 text-sm"><div><p className="font-semibold text-obsidian">{item.name}</p><p className="mt-1 text-xs text-stone">Quantity {item.quantity}{item.weight ? ` · ${item.weight}` : ""}</p></div><span className="shrink-0 text-charcoal">{money(item.price * item.quantity)}</span></div>)}</div><dl className="space-y-2 border-t border-sand/50 pt-4 text-sm"><div className="flex justify-between"><dt className="text-stone">Subtotal</dt><dd>{money(order.pricing.subtotal)}</dd></div><div className="flex justify-between"><dt className="text-stone">Shipping</dt><dd>{money(order.pricing.shipping)}</dd></div>{order.pricing.discount > 0 && <div className="flex justify-between"><dt className="text-stone">Discount</dt><dd>−{money(order.pricing.discount)}</dd></div>}<div className="flex justify-between border-t border-sand/50 pt-3 font-bold"><dt>Total</dt><dd>{money(order.pricing.total)}</dd></div></dl></section>
 
     {(order.customer?.businessName || order.customer?.gstin) && <section className="rounded-3xl border border-forest/15 bg-emerald-50 p-5 shadow-premium-sm sm:p-7"><h2 className="font-serif text-lg font-bold text-forest">Business invoice details</h2>{order.customer?.businessName && <p className="mt-2 text-sm font-semibold text-obsidian">{order.customer.businessName}</p>}{order.customer?.gstin && <p className="mt-1 text-sm text-charcoal">GSTIN: <span className="font-semibold">{order.customer.gstin}</span></p>}</section>}
+    {order.payment.method.toLowerCase() === "razorpay" && order.payment.status.toLowerCase() !== "paid" && ["pending_payment", "verification_pending"].includes(order.lifecycleStatus) && <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-premium-sm sm:p-7"><h2 className="font-serif text-lg font-bold text-obsidian">Payment not verified</h2><p className="mt-2 text-sm leading-6 text-amber-900">This order will not be prepared until Razorpay confirms payment. Resume the saved attempt to continue.</p><ResumePrepaidPayment orderId={order.orderId} /></section>}
     <section className="grid gap-5 md:grid-cols-2"><div className="rounded-3xl border border-sand/60 bg-white p-5 shadow-premium-sm sm:p-7"><h2 className="mb-3 font-serif text-lg font-bold text-obsidian">Payment</h2><p className="text-sm text-charcoal">{title(order.payment.method)} · {title(order.payment.status)}</p></div><div className="rounded-3xl border border-sand/60 bg-white p-5 shadow-premium-sm sm:p-7"><h2 className="mb-3 font-serif text-lg font-bold text-obsidian">Delivery address</h2><address className="not-italic text-sm leading-6 text-stone">{order.address.addressLine1}{order.address.addressLine2 ? `, ${order.address.addressLine2}` : ""}{order.address.landmark ? <>, near {order.address.landmark}</> : null}<br />{order.address.city}, {order.address.state} {order.address.pincode}<br />{order.address.country}</address></div></section>
 
     <section className="rounded-3xl border border-sand/60 bg-white p-5 shadow-premium-sm sm:p-8"><div className="mb-4 flex items-center gap-2"><PackageCheck className="h-5 w-5 text-forest" /><h2 className="font-serif text-lg font-bold text-obsidian">Shipment</h2></div>

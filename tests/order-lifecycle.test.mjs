@@ -4,11 +4,12 @@ import { createHmac } from "node:crypto";
 import { reserveAvailable, releaseReserved, commitReserved, capturedPaymentDisposition } from "../src/lib/inventory-rules.mjs";
 import {
   canCancelBeforeDispatch, canConfirmCod, canCreateRazorpayOrder, canDispatchOrder, canProcessOrder,
-  canReleaseExpiredPrepaid, capturedReservationOutcome, codCollectionDecision, codPaymentStatusAfterDelivery,
+  canReleaseExpiredPrepaid, capturedReservationOutcome, codCollectionDecision, codPaymentStatusAfterDelivery, expiredPaymentResolution,
   codReturnRequiresReturnWorkflow, classifyRazorpayOrderSchema, legacyCapturedPaymentDecision,
   hasOpenRazorpayPayment, razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
-  safeHexSignatureMatch, shouldExpireCod,
+  razorpayRetryDisposition, safeHexSignatureMatch, shouldExpireCod,
 } from "../src/lib/order-lifecycle.mjs";
+import { prepareAdminOrderStatusUpdate } from "../src/lib/admin-order-status.mjs";
 
 const verified = { quantity: 2, reservedQuantity: 0, physicalStockVerified: true, physicalStockVerifiedAt: new Date() };
 
@@ -17,6 +18,48 @@ test("PREPAID: retries keep reservations while any provider payment remains open
   assert.equal(hasOpenRazorpayPayment([{ status: "created" }]), true);
   assert.equal(hasOpenRazorpayPayment([{ status: "failed" }]), false);
   assert.equal(hasOpenRazorpayPayment([]), false);
+});
+
+test("PREPAID: created payment attempts resume, while authorized payments remain blocked", () => {
+  assert.equal(razorpayRetryDisposition([{ status: "created" }]), "resumable");
+  assert.equal(razorpayRetryDisposition([{ status: "authorized" }]), "authorized");
+  assert.equal(razorpayRetryDisposition([{ status: "failed" }]), "retryable");
+  assert.equal(razorpayRetryDisposition([]), "retryable");
+  assert.equal(razorpayRetryDisposition([{ status: "created" }, { status: "captured" }]), "captured");
+  assert.equal(expiredPaymentResolution([{ status: "created", created_at: 1 }]), "resumable");
+  assert.equal(expiredPaymentResolution([{ status: "authorized", created_at: 1 }]), "pending");
+  assert.equal(expiredPaymentResolution([{ status: "failed" }]), "safe_to_release");
+  assert.equal(expiredPaymentResolution([]), "unresolved");
+  assert.equal(expiredPaymentResolution(undefined), "unresolved");
+  assert.equal(expiredPaymentResolution([{ status: "failed" }, { status: "captured" }]), "unresolved");
+});
+
+test("admin can prepare a paid confirmed order with normalized reservation states", () => {
+  const result = prepareAdminOrderStatusUpdate({
+    currentStatus: "confirmed", targetStatus: "preparing",
+    data: {
+      paymentMethod: "PREPAID", paymentStatus: "PAID",
+      inventoryReservation: { status: "COMMITTED", items: [{ sku: "sku-a", quantity: 1 }] },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.patch.orderStatus, "preparing");
+  assert.equal(Object.hasOwn(result.patch, "codConfirmationExpiresAt"), false);
+});
+
+test("COD manual confirmation remains unpaid and requires its active reservation", () => {
+  const order = { paymentMethod: "COD", paymentStatus: "COLLECT_ON_DELIVERY", inventoryReservation: { status: "RESERVED", items: [{ sku: "sku-a", quantity: 1 }] } };
+  assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "cod_pending_confirmation", targetStatus: "cod_confirmed", data: order }).ok, true);
+  assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "cod_pending_confirmation", targetStatus: "confirmed", data: order }).ok, false);
+  assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "cod_pending_confirmation", targetStatus: "cod_confirmed", data: { ...order, inventoryReservation: { status: "released", items: [{ sku: "sku-a", quantity: 1 }] } } }).ok, false);
+});
+
+test("an unpaid prepaid order can never enter preparing", () => {
+  const result = prepareAdminOrderStatusUpdate({
+    currentStatus: "confirmed", targetStatus: "preparing",
+    data: { paymentMethod: "PREPAID", paymentStatus: "PENDING", inventoryReservation: { status: "RESERVED", items: [{ sku: "sku-a", quantity: 1 }] } },
+  });
+  assert.equal(result.ok, false);
 });
 
 test("PREPAID: verified capture commits a reservation", () => {

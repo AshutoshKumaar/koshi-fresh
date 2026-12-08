@@ -3,7 +3,7 @@ import { applyCapturedPayment, razorpayRequest, releaseExpiredReservation } from
 import { getAdminDb } from "@/lib/firebase-admin";
 import {
   canReleaseExpiredPrepaid, classifyRazorpayOrderSchema, paymentExpiryTime,
-  razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
+  expiredPaymentResolution, razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected, resolveInternalOrderIdFromRazorpayOrder,
 } from "@/lib/order-lifecycle.mjs";
 import { applyLegacyCapturedPaymentInTransaction } from "@/lib/payment-compatibility.mjs";
 
@@ -25,7 +25,7 @@ type ProviderOrder = {
   currency: string;
 };
 
-export type ExpiryReconciliation = "not_expired" | "paid" | "captured" | "expired" | "pending" | "unresolved" | "manual_review";
+export type ExpiryReconciliation = "not_expired" | "paid" | "captured" | "expired" | "pending" | "resumable" | "unresolved" | "manual_review";
 
 function paymentData(order: Record<string, unknown>) {
   return order.payment && typeof order.payment === "object" ? order.payment as Record<string, unknown> : {};
@@ -101,8 +101,8 @@ export async function reconcileExpiredPrepaidOrder(orderRef: DocumentReference):
       return result.state;
     }
 
-    const staleBefore = Math.floor((Date.now() - 24 * 60 * 60_000) / 1000);
-    if (providerPayments.some((item) => (item.status === "created" || item.status === "authorized") && (item.created_at ?? Math.floor(Date.now() / 1000)) > staleBefore)) return "pending";
+    const resolution = expiredPaymentResolution(providerPayments);
+    if (resolution === "pending" || resolution === "resumable" || resolution === "unresolved") return resolution;
   }
 
   return await releaseExpiredReservation(orderRef, razorpayOrderId) ? "expired" : "not_expired";

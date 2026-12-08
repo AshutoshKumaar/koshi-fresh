@@ -112,6 +112,23 @@ export function hasOpenRazorpayPayment(payments) {
   return Array.isArray(payments) && payments.some((payment) => payment && (payment.status === "created" || payment.status === "authorized"));
 }
 
+/** Existing order attempts with a created payment can be resumed against the same Razorpay order. */
+export function razorpayRetryDisposition(payments) {
+  if (!Array.isArray(payments)) return "unknown";
+  if (payments.some((payment) => payment?.status === "captured")) return "captured";
+  if (payments.some((payment) => payment?.status === "authorized")) return "authorized";
+  if (payments.some((payment) => payment?.status === "created")) return "resumable";
+  if (payments.some((payment) => payment?.status === "failed")) return "retryable";
+  return "retryable";
+}
+
+export function expiredPaymentResolution(payments) {
+  if (!Array.isArray(payments) || payments.length === 0) return "unresolved";
+  if (payments.some((payment) => payment?.status === "authorized")) return "pending";
+  if (payments.some((payment) => payment?.status === "created")) return "resumable";
+  return payments.every((payment) => payment?.status === "failed") ? "safe_to_release" : "unresolved";
+}
+
 export function codPaymentStatusAfterDelivery(method) {
   return canonicalPaymentMethod(method) === "COD" ? "COLLECT_ON_DELIVERY" : null;
 }

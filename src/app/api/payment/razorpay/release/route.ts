@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { authenticatedUid, OrderAccessError } from "@/lib/order-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { applyCapturedPayment, failPaymentAndReleaseReservation, razorpayRequest } from "@/lib/razorpay";
-import { canCreateRazorpayOrder, razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected } from "@/lib/order-lifecycle.mjs";
+import { canCreateRazorpayOrder, expiredPaymentResolution, razorpayOrderMatchesInternalId, razorpayPaymentMatchesExpected } from "@/lib/order-lifecycle.mjs";
 
 export const runtime = "nodejs";
 
@@ -47,15 +47,16 @@ export async function POST(request: Request) {
         });
         return NextResponse.json({ success: true, paid: true });
       }
-      const stillActive = providerPayments.items?.some((item) => item.order_id === providerOrderId && ["created", "authorized"].includes(item.status));
-      if (stillActive) {
+      const relatedPayments = (providerPayments.items ?? []).filter((item) => item.order_id === providerOrderId);
+      const resolution = expiredPaymentResolution(relatedPayments);
+      if (resolution !== "safe_to_release") {
         await db.runTransaction(async (transaction) => {
           const current = await transaction.get(ref);
           if (!current.exists || current.get("userId") !== uid || (current.get("payment") as Record<string, unknown>)?.status === "paid") return;
           const currentPayment = current.get("payment") as Record<string, unknown>;
           if (((currentPayment.checkoutLease as { token?: string } | undefined)?.token) === body.leaseId) transaction.update(ref, { "payment.checkoutLease": FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
         });
-        return NextResponse.json({ success: true, released: false, pending: true });
+        return NextResponse.json({ success: true, released: false, pending: true, resumable: resolution === "resumable" });
       }
       await db.runTransaction(async (transaction) => {
         const current = await transaction.get(ref);
