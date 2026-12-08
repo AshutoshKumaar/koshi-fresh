@@ -1,37 +1,27 @@
 import * as React from "react";
-import { Award, Leaf, ShieldCheck, Flame, MapPin, Truck } from "lucide-react";
+import { PackageCheck, Ruler, Wheat, Truck } from "lucide-react";
 import { Container } from "@/components/ui/container";
 
 const TRUST_BADGES = [
   {
-    icon: ShieldCheck,
-    title: "FSSAI Certified",
-    subtitle: "Highest Food Safety Standards",
+    icon: Ruler,
+    title: "Suta Grades",
+    subtitle: "Compare listed makhana grades",
   },
   {
-    icon: Leaf,
-    title: "Farm Fresh",
-    subtitle: "Direct From Wetland Ponds",
+    icon: PackageCheck,
+    title: "Pack Sizes",
+    subtitle: "See available sizes per listing",
   },
   {
-    icon: Award,
-    title: "No Preservatives",
-    subtitle: "100% Raw & Unrefined",
-  },
-  {
-    icon: Flame,
-    title: "Protein Rich",
-    subtitle: "Plant-Based Vitality",
-  },
-  {
-    icon: MapPin,
-    title: "Made in India",
-    subtitle: "Sourced From Mithila, Bihar",
+    icon: Wheat,
+    title: "Product Forms",
+    subtitle: "Raw, roasted, flour and powder",
   },
   {
     icon: Truck,
-    title: "Fast Delivery",
-    subtitle: "Express Shipping Across India",
+    title: "Delivery Options",
+    subtitle: "Check service and rates at checkout",
   },
 ];
 
@@ -39,7 +29,7 @@ export function TrustSection() {
   return (
     <section className="w-full overflow-hidden bg-white border-y border-sand/50 py-5 md:py-10">
       <Container>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6 items-center">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 items-center">
           {TRUST_BADGES.map((badge, idx) => {
             const IconComponent = badge.icon;
             return (

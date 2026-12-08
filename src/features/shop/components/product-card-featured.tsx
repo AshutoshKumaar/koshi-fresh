@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useShop } from "@/context/shop-context";
 import Image from "next/image";
+import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 
 export interface ProductCardFeaturedProps extends React.HTMLAttributes<HTMLDivElement> {
   product: Product;
@@ -31,8 +32,11 @@ export function ProductCardFeatured({
   const [isFavorite, setIsFavorite] = React.useState(false);
 
   const selectedVariant = product.variants.find((v) => v.id === selectedVariantId) || product.variants[0];
+  const availability = useInventoryAvailability(selectedVariant?.id, product.brand);
+  const stockConfirmed = availability === "available";
 
   const handleAddToCart = () => {
+    if (!stockConfirmed) return;
     addToCart(product.slug, selectedVariant.id, quantity);
     toast({
       variant: "success",
@@ -94,11 +98,11 @@ export function ProductCardFeatured({
           
           <Button
             onClick={handleAddToCart}
-            disabled={!selectedVariant.inStock}
+            disabled={!selectedVariant.inStock || !stockConfirmed}
             className="flex-1 min-w-[200px]"
           >
             <ShoppingBag className="mr-2 h-4 w-4" />
-            Add to Bag
+            {availability === "available" ? "Add to Bag" : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}
           </Button>
 
           <Button

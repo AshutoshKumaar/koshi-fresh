@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, PackageSearch, ShieldCheck } from "lucide-react";
+import { Boxes, LogOut, PackageSearch, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { StorefrontLoading } from "@/components/common/storefront-loading";
 
@@ -11,6 +11,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const { signOut } = useAuth();
   const [signingOut, setSigningOut] = React.useState(false);
   const router = useRouter();
+  const pathname = usePathname();
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -30,8 +31,11 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           <span><span className="block font-serif text-lg font-bold text-forest">Koshi Fresh</span><span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone">Admin workspace</span></span>
         </Link>
         <nav aria-label="Admin navigation" className="flex-1 space-y-2 p-4">
-          <Link href="/admin/orders" className="flex min-h-12 items-center gap-3 rounded-xl bg-forest/10 px-4 text-sm font-semibold text-forest" aria-current="page">
+          <Link href="/admin/orders" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/orders") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/orders") ? "page" : undefined}>
             <PackageSearch className="h-5 w-5" /> Orders
+          </Link>
+          <Link href="/admin/inventory" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/inventory") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/inventory") ? "page" : undefined}>
+            <Boxes className="h-5 w-5" /> Inventory counts
           </Link>
         </nav>
         <div className="border-t border-sand/60 p-4">

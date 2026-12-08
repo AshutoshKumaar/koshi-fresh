@@ -15,6 +15,7 @@ export function Rating({
   showText = true,
   ...props
 }: RatingProps) {
+  if (!reviewsCount) return null;
   const fullStars = Math.floor(rating);
   const hasHalfStar = rating % 1 >= 0.5;
   const totalStars = 5;

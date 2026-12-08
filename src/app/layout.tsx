@@ -18,7 +18,21 @@ import { Toaster } from "@/components/ui/toast";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com"),
   title: "Koshi Fresh | Premium Healthy Foods & Organic Makhana",
-  description: "Sourced sustainably straight from the wetlands of Mithila, Bihar. Premium Raw and Roasted Makhana, Dry Fruits, Seeds, and organic superfoods.",
+  description: "Browse makhana grades, raw and roasted products, flour, powder, and other products listed by Koshi Fresh.",
+  openGraph: {
+    type: "website",
+    siteName: "Koshi Fresh",
+    locale: "en_IN",
+    title: "Koshi Fresh | Premium Makhana and Pantry Products",
+    description: "Browse makhana grades, raw and roasted products, flour, powder, and other products listed by Koshi Fresh.",
+    images: [{ url: "/hero-makhana-bowl.jpg", alt: "Makhana from the Koshi Fresh catalog" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Koshi Fresh | Premium Makhana and Pantry Products",
+    description: "Browse makhana grades, raw and roasted products, flour, powder, and other products listed by Koshi Fresh.",
+    images: ["/hero-makhana-bowl.jpg"],
+  },
   icons: {
     icon: "/favicon-icon-optimized.png",
     shortcut: "/favicon-icon-optimized.png",

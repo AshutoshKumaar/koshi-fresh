@@ -23,12 +23,44 @@ import {
   UserPlus,
   ShieldCheck,
   Loader2,
+  LockKeyhole,
   Plus,
   Trash2,
 } from "lucide-react";
 
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "koshi-fresh-order-idempotency-key";
 let checkoutOrderIdempotencyKey: string | null = null;
+
+type RazorpaySuccess = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
+type RazorpayOptions = {
+  key: string; amount: number; currency: string; name: string; description: string; order_id: string;
+  prefill: { name: string; email: string; contact: string };
+  theme: { color: string };
+  handler: (response: RazorpaySuccess) => void;
+  modal: { ondismiss: () => void };
+};
+declare global { interface Window { Razorpay?: new (options: RazorpayOptions) => { open: () => void } } }
+
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    const script = existing ?? document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    if (!existing) document.body.appendChild(script);
+  });
+}
+
+function getPaymentLeaseId(orderId: string) {
+  const storageKey = `koshi-fresh-payment-lease-${orderId}`;
+  try {
+    let leaseId = window.sessionStorage.getItem(storageKey);
+    if (!leaseId) { leaseId = window.crypto.randomUUID(); window.sessionStorage.setItem(storageKey, leaseId); }
+    return leaseId;
+  } catch { return window.crypto.randomUUID(); }
+}
 
 function getOrderIdempotencyKey() {
   let key = checkoutOrderIdempotencyKey;
@@ -52,6 +84,8 @@ function getVariant(slug: string, variantId: string) {
 }
 
 const CHECKOUT_ADD_ON_SLUGS = ["premium-roasted-makhana", "roasted-salted-cashews", "premium-california-almonds", "premium-raw-makhana"];
+
+type CheckoutPaymentPhase = "verifying" | "preparing" | "connecting" | "redirecting";
 
 function InlineFieldError({ id, message }: { id: string; message?: string }) {
   return message ? <p id={id} role="alert" className="mt-1 text-xs font-medium text-feedback-error">{message}</p> : null;
@@ -91,6 +125,10 @@ export default function CheckoutPage() {
   const [deliveryError, setDeliveryError] = React.useState("");
   const [courierSelectionError, setCourierSelectionError] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [isRazorpayOpen, setIsRazorpayOpen] = React.useState(false);
+  const [checkoutPaymentPhase, setCheckoutPaymentPhase] = React.useState<CheckoutPaymentPhase | null>(null);
+  const [canRetryPaymentPreparation, setCanRetryPaymentPreparation] = React.useState(false);
+  const [paymentError, setPaymentError] = React.useState("");
 
   const checkoutValues: CheckoutValues = { name, phone, streetAddress, locality, landmark, city, state, pincode, businessName, gstin };
   const updateCheckoutField = (field: CheckoutField, value: string, setter: React.Dispatch<React.SetStateAction<string>>) => {
@@ -112,31 +150,44 @@ export default function CheckoutPage() {
     }
   }, [user, profile, name, phone]);
 
+  const hasUnpricedItems = cartItems.some((item) => getVariant(item.slug, item.variantId)?.price === undefined);
   const subtotal = cartItems.reduce((sum, item) => {
-    const price = getVariant(item.slug, item.variantId)?.price || 0;
-    return sum + price * item.quantity;
+    const price = getVariant(item.slug, item.variantId)?.price;
+    return sum + (price ?? 0) * item.quantity;
   }, 0);
   const effectiveDiscountAmount = appliedCoupon ? Math.round(subtotal * 0.15) : 0;
   const productSavings = cartItems.reduce((sum, item) => {
     const variant = getVariant(item.slug, item.variantId);
-    const savingPerItem = variant?.originalPrice && variant.originalPrice > variant.price
+    const savingPerItem = variant?.price !== undefined && variant.originalPrice && variant.originalPrice > variant.price
       ? variant.originalPrice - variant.price
       : 0;
     return sum + savingPerItem * item.quantity;
   }, 0);
   const totalSavings = productSavings + effectiveDiscountAmount;
   const selectedDelivery = deliveryOptions.find((option) => option.courierId === selectedCourierId) || null;
+  const checkoutStatusMessage = checkoutPaymentPhase === "verifying"
+    ? "Verifying your order details…"
+    : checkoutPaymentPhase === "preparing"
+      ? "Preparing your secure payment session…"
+      : checkoutPaymentPhase === "connecting"
+        ? "Connecting to Razorpay…"
+        : "Redirecting you to the payment page…";
+  const checkoutProgressSteps = [
+    { label: "Order details verified", complete: checkoutPaymentPhase !== "verifying", active: checkoutPaymentPhase === "verifying" },
+    { label: "Secure payment session", complete: checkoutPaymentPhase === "connecting" || checkoutPaymentPhase === "redirecting", active: checkoutPaymentPhase === "preparing" },
+    { label: "Redirecting to payment", complete: false, active: checkoutPaymentPhase === "redirecting" },
+  ];
   const checkoutAddOn = CHECKOUT_ADD_ON_SLUGS
     .map((slug) => STOREFRONT_PRODUCTS.find((product) => product.slug === slug))
     .find((product) => product && !cartItems.some((item) => item.slug === product.slug));
-  const checkoutAddOnVariant = checkoutAddOn?.variants.find((variant) => variant.inStock);
-  const checkoutAddOnSaving = checkoutAddOnVariant?.originalPrice && checkoutAddOnVariant.originalPrice > checkoutAddOnVariant.price
+  const checkoutAddOnVariant = checkoutAddOn?.variants.find((variant) => variant.inStock && variant.price !== undefined);
+  const checkoutAddOnSaving = checkoutAddOnVariant?.price !== undefined && checkoutAddOnVariant.originalPrice && checkoutAddOnVariant.originalPrice > checkoutAddOnVariant.price
     ? checkoutAddOnVariant.originalPrice - checkoutAddOnVariant.price
     : 0;
   const total = Math.max(0, subtotal - effectiveDiscountAmount + (selectedDelivery?.shippingCharge || 0));
 
   React.useEffect(() => {
-    if (!/^[1-9]\d{5}$/.test(pincode) || cartItems.length === 0) {
+    if (!/^[1-9]\d{5}$/.test(pincode) || cartItems.length === 0 || hasUnpricedItems) {
       setDeliveryOptions([]);
       setSelectedCourierId(null);
       setIsCheckingDelivery(false);
@@ -173,7 +224,7 @@ export default function CheckoutPage() {
       }
     }, 450);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [pincode, paymentMethod, cartItems, appliedCoupon]);
+  }, [pincode, paymentMethod, cartItems, appliedCoupon, hasUnpricedItems]);
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,6 +248,11 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isRazorpayOpen) return;
+    if (hasUnpricedItems) {
+      toast({ title: "Price unavailable", description: "One or more selected pack sizes need a confirmed price before checkout.", variant: "error" });
+      return;
+    }
 
     const errors = validateCheckoutValues(checkoutValues, businessOrder);
     setTouchedFields({ name: true, phone: true, streetAddress: true, locality: true, landmark: true, city: true, state: true, pincode: true, businessName: true, gstin: true });
@@ -221,6 +277,11 @@ export default function CheckoutPage() {
       return;
     }
     setIsSubmitting(true);
+    if (paymentMethod !== "cod") {
+      setPaymentError("");
+      setCanRetryPaymentPreparation(false);
+      setCheckoutPaymentPhase("verifying");
+    }
     try {
       const token = await firebaseUser.getIdToken();
       const idempotencyKey = getOrderIdempotencyKey();
@@ -243,18 +304,89 @@ export default function CheckoutPage() {
       setOrderId(result.orderId);
       setOrderTotal(result.total);
       setOrderCreatedAt(result.createdAt ?? new Date().toISOString());
-      clearOrderIdempotencyKey(idempotencyKey);
-      setIsOrderPlaced(true);
-      clearCart();
-      toast({ title: "Order Created", description: `Order ${result.orderId} has been received.` });
+      if (result.paymentMethod) setPaymentMethod(result.paymentMethod === "cod" ? "cod" : "upi");
+      if (result.paymentStatus === "paid") {
+        clearOrderIdempotencyKey(idempotencyKey);
+        setIsOrderPlaced(true);
+        clearCart();
+        return;
+      }
+      if (result.paymentMethod === "cod" || (!result.paymentMethod && paymentMethod === "cod")) {
+        clearOrderIdempotencyKey(idempotencyKey);
+        setIsOrderPlaced(true);
+        clearCart();
+        toast({ title: "Order Created", description: `COD order ${result.orderId} has been received.` });
+        return;
+      }
+
+      setCheckoutPaymentPhase("preparing");
+      const leaseId = getPaymentLeaseId(result.orderId);
+      const paymentResponse = await fetch("/api/payment/razorpay/order", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderId: result.orderId, leaseId }),
+      });
+      const paymentOrder = await paymentResponse.json().catch(() => null);
+      if (!paymentResponse.ok || !paymentOrder?.success) {
+        if (paymentOrder?.expired) clearOrderIdempotencyKey(idempotencyKey);
+        throw new Error(typeof paymentOrder?.message === "string" ? paymentOrder.message : "Could not start secure payment. Your order and cart are saved; retry payment to continue.");
+      }
+      if (paymentOrder.paid) {
+        clearOrderIdempotencyKey(idempotencyKey);
+        clearCart();
+        setIsOrderPlaced(true);
+        return;
+      }
+      setCheckoutPaymentPhase("connecting");
+      const loaded = await loadRazorpayCheckout();
+      if (!loaded || !window.Razorpay) throw new Error("Secure checkout could not be loaded. Please check your connection and retry.");
+      setPaymentError("");
+      const options: RazorpayOptions = {
+        key: paymentOrder.keyId, amount: paymentOrder.amount, currency: "INR", name: "Koshi Fresh",
+        description: "Order payment", order_id: paymentOrder.razorpayOrderId,
+        prefill: { name, email: user.email || "", contact: `+91${phone}` },
+        theme: { color: "#214c38" },
+        handler: (paymentResult) => {
+          setIsRazorpayOpen(false);
+          setCheckoutPaymentPhase(null);
+          setCanRetryPaymentPreparation(false);
+          void (async () => {
+            try {
+              const verification = await fetch("/api/payment/razorpay/verify", {
+                method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ orderId: result.orderId, leaseId, ...paymentResult }),
+              });
+              const verified = await verification.json().catch(() => null);
+              if (!verification.ok || !verified?.success) throw new Error(typeof verified?.message === "string" ? verified.message : "Payment confirmation is still being checked. Check your orders before trying again.");
+              clearOrderIdempotencyKey(idempotencyKey);
+              clearCart();
+              setPaymentError("");
+              setIsOrderPlaced(true);
+              toast({ title: "Payment confirmed", description: `Order ${result.orderId} is paid.` });
+            } catch (error) {
+              setPaymentError(error instanceof Error ? error.message : "Payment confirmation is pending. Check your order status before retrying.");
+              toast({ title: "Payment confirmation pending", description: "We are checking the payment securely. Your order remains unpaid until confirmed.", variant: "error" });
+            }
+          })();
+        },
+        modal: { ondismiss: () => { setIsRazorpayOpen(false); setCheckoutPaymentPhase(null); setCanRetryPaymentPreparation(true); setPaymentError("Payment window closed. Your order is saved, and you can safely retry payment."); void fetch("/api/payment/razorpay/release", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ orderId: result.orderId, leaseId }) }); } },
+      };
+      setCheckoutPaymentPhase("redirecting");
+      setIsRazorpayOpen(true);
+      new window.Razorpay(options).open();
+      toast({ title: "Secure payment", description: "Complete payment in the Razorpay checkout window." });
     } catch (error) {
+      setIsRazorpayOpen(false);
+      setCheckoutPaymentPhase(null);
+      setCanRetryPaymentPreparation(paymentMethod !== "cod");
+      setPaymentError(error instanceof Error ? error.message : "Payment could not be started. Please retry.");
       toast({
-        title: "Could Not Place Order",
+        title: "Payment not completed",
         description: error instanceof Error ? error.message : "We couldn’t save your order. Your cart is still here—please try again.",
         variant: "error",
       });
     } finally {
       setIsSubmitting(false);
+      setCheckoutPaymentPhase(null);
     }
   };
 
@@ -267,11 +399,11 @@ export default function CheckoutPage() {
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-forest/10 text-forest"><CheckCircle2 className="h-8 w-8" /></div>
               <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-forest">Order Created</p>
               <h1 className="font-serif text-3xl font-bold text-obsidian">Thanks! We&apos;ve received your order.</h1>
-              <p className="text-sm leading-6 text-stone">Your order is currently waiting for confirmation. Once it is accepted and prepared for dispatch, tracking information will become available.</p>
+              <p className="text-sm leading-6 text-stone">{paymentMethod === "cod" ? "Your order is waiting for confirmation. Pay the courier when it arrives." : "Your Razorpay payment is verified. We’ll prepare your order and share tracking when it is dispatched."}</p>
               <div className="grid gap-4 rounded-2xl bg-sand/20 p-4 text-sm sm:grid-cols-2">
                 <div><p className="text-xs text-stone">Order ID</p><p className="mt-1 break-all font-mono font-semibold text-obsidian">{orderId}</p></div>
                 <div><p className="text-xs text-stone">Order date</p><p className="mt-1 font-medium text-obsidian">{orderCreatedAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(orderCreatedAt)) : "Just now"}</p></div>
-                <div><p className="text-xs text-stone">Payment</p><p className="mt-1 font-medium uppercase text-obsidian">{paymentMethod} · Pending</p></div>
+                <div><p className="text-xs text-stone">Payment</p><p className="mt-1 font-medium text-obsidian">{paymentMethod === "cod" ? "Cash on Delivery · Pending" : "Razorpay · Paid"}</p></div>
                 <div><p className="text-xs text-stone">Total</p><p className="mt-1 font-bold text-forest">₹{orderTotal.toFixed(2)}</p></div>
                 <div className="sm:col-span-2"><p className="text-xs text-stone">Delivery address</p><p className="mt-1 leading-6 text-obsidian">{streetAddress}, {locality}{landmark ? `, near ${landmark}` : ""}, {city}, {state} {pincode}, India</p></div>
                 {businessOrder && <div className="sm:col-span-2"><p className="text-xs text-stone">Business invoice details</p>{businessName && <p className="mt-1 text-sm font-semibold text-obsidian">{businessName}</p>}{gstin && <p className="mt-1 text-sm text-charcoal">GSTIN: {gstin}</p>}</div>}
@@ -575,6 +707,7 @@ export default function CheckoutPage() {
               <h2 className="font-serif text-lg font-bold text-obsidian border-b border-sand/50 pb-3">
                 Order Summary ({cartItems.reduce((sum, item) => sum + item.quantity, 0)} items)
               </h2>
+              {hasUnpricedItems && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Price unavailable for one or more selected pack sizes. You can keep them in your cart, but checkout is disabled until verified prices are added.</p>}
 
               <div className="max-h-64 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable] sm:max-h-80 md:max-h-none md:overflow-visible md:pr-0">
                 {cartItems.length ? cartItems.map((item) => {
@@ -587,7 +720,7 @@ export default function CheckoutPage() {
                         <span className="line-clamp-2 break-words font-semibold leading-4 text-obsidian">{product.name}</span>
                         <span className="mt-1 block text-[11px] text-stone">{variant.weight} × {item.quantity}</span>
                       </div>
-                      <span className="shrink-0 whitespace-nowrap font-bold text-forest">₹{(variant.price * item.quantity).toFixed(0)}</span>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-forest">{variant.price !== undefined ? `₹${(variant.price * item.quantity).toFixed(0)}` : "Price unavailable"}</span>
                       <button type="button" onClick={() => { removeFromCart(item.slug, item.variantId); toast({ title: "Removed from your order", description: `${product.name} was removed from your cart.` }); }} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-red-100 bg-red-50 text-red-700 transition-colors hover:border-red-200 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500" aria-label={`Remove ${product.name} (${variant.weight}) from cart`} title="Remove from order">
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -668,7 +801,7 @@ export default function CheckoutPage() {
               <div className="space-y-2 pt-3 border-t border-sand/40 text-xs font-sans">
                 <div className="flex justify-between text-stone">
                   <span>Subtotal</span>
-                  <span>₹{subtotal}</span>
+                  <span>{hasUnpricedItems ? "Price unavailable" : `₹${subtotal}`}</span>
                 </div>
                 {effectiveDiscountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
@@ -700,20 +833,21 @@ export default function CheckoutPage() {
                   <h3 className="flex items-center gap-2 font-serif text-base font-bold text-obsidian"><CreditCard className="h-5 w-5 text-forest" /> Payment Option</h3>
                   {(["upi", "cod", "card"] as const).map((method) => <label key={method} onClick={() => setPaymentMethod(method)} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors ${paymentMethod === method ? "border-forest bg-forest/5" : "border-sand/60 bg-white"}`}><input type="radio" name="paymentMethod" checked={paymentMethod === method} onChange={() => setPaymentMethod(method)} className="h-4 w-4 accent-forest" /><span className="text-sm font-semibold text-obsidian">{method === "upi" ? "UPI Instant (GPay / PhonePe / Paytm)" : method === "cod" ? "Cash on Delivery (COD)" : "Credit / Debit Card"}</span>{method === "upi" && <span className="ml-auto text-[10px] font-bold text-forest">Recommended</span>}</label>)}
                 </div>
+                {paymentError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><p>{paymentError} If payment may have completed, check My Orders before starting another attempt.</p>{canRetryPaymentPreparation && <button type="submit" form="checkout-form" disabled={isSubmitting || isRazorpayOpen} className="mt-2 rounded-lg bg-forest px-3 py-2 font-semibold text-white transition-colors hover:bg-forest-light disabled:opacity-50">Retry secure payment</button>}</div>}
                 <div className="flex justify-between text-base font-bold text-obsidian pt-2 border-t border-sand/40">
                   <span>Total Payable</span>
-                  <span className="text-forest font-serif text-lg">₹{total}</span>
+                  <span className="text-forest font-serif text-lg">{hasUnpricedItems ? "Price unavailable" : `₹${total}`}</span>
                 </div>
               </div>
 
               <Button
                 type="submit"
-                disabled={isSubmitting || cartItems.length === 0 || isCheckingDelivery || !selectedDelivery}
+                disabled={isSubmitting || isRazorpayOpen || cartItems.length === 0 || hasUnpricedItems || isCheckingDelivery || !selectedDelivery}
                 variant="primary"
                 size="lg"
                 className="hidden w-full bg-forest hover:bg-forest-light text-white font-sans font-bold h-12 text-sm rounded-xl shadow-premium-md cursor-pointer mt-4 md:flex"
               >
-                {isSubmitting ? "Saving Order..." : "Confirm & Place Order"}
+                {isSubmitting ? paymentMethod === "cod" ? "Placing COD order…" : "Preparing secure payment…" : isRazorpayOpen ? "Complete Payment..." : paymentMethod === "cod" ? "Confirm & Place COD Order" : "Continue to Secure Payment"}
               </Button>
 
               <div className="pt-2 flex items-center justify-center gap-1.5 text-[11px] text-stone font-sans">
@@ -742,8 +876,8 @@ export default function CheckoutPage() {
         <div className="fixed inset-x-0 z-30 border-t border-sand/70 bg-white/95 px-3 pt-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-xl md:hidden bottom-[calc(62px+env(safe-area-inset-bottom))]">
           <div className="mx-auto max-w-lg">
             <div className="flex items-center gap-3 pb-2">
-              <div className="min-w-0 shrink-0"><p className="text-[10px] text-stone">Total payable</p><p className="font-serif text-lg font-bold text-forest">₹{total.toFixed(2)}</p></div>
-              <Button type="submit" form="checkout-form" disabled={isSubmitting || cartItems.length === 0 || isCheckingDelivery || !selectedDelivery} variant="primary" size="lg" className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white shadow-premium-sm disabled:opacity-50">{isSubmitting ? "Saving Order..." : paymentMethod === "cod" ? "Place COD Order" : "Place Order"}</Button>
+              <div className="min-w-0 shrink-0"><p className="text-[10px] text-stone">Total payable</p><p className="font-serif text-lg font-bold text-forest">{hasUnpricedItems ? "Price unavailable" : `₹${total.toFixed(2)}`}</p></div>
+              <Button type="submit" form="checkout-form" disabled={isSubmitting || isRazorpayOpen || cartItems.length === 0 || hasUnpricedItems || isCheckingDelivery || !selectedDelivery} variant="primary" size="lg" className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white shadow-premium-sm disabled:opacity-50">{isSubmitting ? paymentMethod === "cod" ? "Placing COD order…" : "Preparing secure payment…" : isRazorpayOpen ? "Complete Payment..." : paymentMethod === "cod" ? "Place COD Order" : "Pay Securely"}</Button>
             </div>
             <div className="-mx-3 flex min-h-9 items-center justify-center gap-2 border-t border-emerald-100 bg-emerald-50 px-3 py-1.5 text-center text-xs font-semibold text-emerald-800">
               <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-200 text-[10px] font-bold text-emerald-900">₹</span>
@@ -752,6 +886,44 @@ export default function CheckoutPage() {
           </div>
         </div>
       </Container>
+      {isSubmitting && paymentMethod !== "cod" && checkoutPaymentPhase && !isRazorpayOpen && (
+        <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-obsidian/35 p-4 backdrop-blur-sm sm:p-6">
+          <section role="status" aria-live="polite" aria-busy="true" className="my-auto w-full max-w-lg rounded-3xl border border-sand/70 bg-white p-5 shadow-2xl shadow-obsidian/20 sm:p-8">
+            <div className="flex items-center justify-between gap-3 border-b border-sand/60 pb-4">
+              <Image src="/koshi-fresh-logo.webp" alt="Koshi Fresh" width={150} height={44} className="h-9 w-auto object-contain object-left" priority />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-forest/15 bg-forest/5 px-3 py-1.5 text-[11px] font-semibold text-forest"><LockKeyhole className="h-3.5 w-3.5" /> Secure Checkout</span>
+            </div>
+            <div className="flex flex-col items-center pt-5 text-center">
+              <div className="relative mb-4 grid h-24 w-24 place-items-center rounded-full border border-forest/10 bg-forest/[0.04]">
+                <span aria-hidden="true" className="absolute inset-1 rounded-full border border-forest/15 motion-safe:animate-pulse" />
+                <Image src="/images/koshi-fresh/3-suta/main.webp" alt="Koshi Fresh Makhana" width={76} height={76} className="relative h-[76px] w-[76px] rounded-full object-cover" />
+              </div>
+              <h2 className="max-w-md font-serif text-2xl font-bold leading-tight text-obsidian sm:text-3xl">Your fresh Makhana journey is almost complete!</h2>
+              <p className="mt-2 max-w-sm text-sm leading-6 text-stone">We&apos;re preparing your secure payment session. Just a moment!</p>
+              <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-forest" aria-live="polite"><Loader2 className="h-4 w-4 motion-safe:animate-spin motion-reduce:animate-none" />{checkoutStatusMessage}</p>
+            </div>
+            <ol className="mt-6 space-y-3 rounded-2xl border border-sand/60 bg-ivory/50 p-4" aria-label="Checkout preparation progress">
+              {checkoutProgressSteps.map((step) => (
+                <li key={step.label} className={`flex items-center gap-3 text-sm ${step.complete ? "font-medium text-forest" : step.active ? "font-semibold text-obsidian" : "text-stone"}`}>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center">
+                    {step.complete ? <CheckCircle2 className="h-5 w-5 text-forest" /> : step.active ? <Loader2 className="h-5 w-5 text-forest motion-safe:animate-spin motion-reduce:animate-none" /> : <span className="grid h-5 w-5 place-items-center rounded-full border border-sand text-[10px]">{checkoutProgressSteps.indexOf(step) + 1}</span>}
+                  </span>
+                  {step.label}
+                </li>
+              ))}
+            </ol>
+            <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-forest/[0.05] px-4 py-3">
+              <span className="text-sm text-stone">Total payable</span>
+              <span className="font-serif text-xl font-bold text-forest">₹{total.toFixed(2)}</span>
+            </div>
+            <div className="mt-5 space-y-2 text-center text-xs leading-5 text-stone">
+              <p className="inline-flex items-center justify-center gap-1.5 font-semibold text-forest"><ShieldCheck className="h-4 w-4" /> Secure payment powered by Razorpay</p>
+              <p>Payment details are entered directly in Razorpay checkout.</p>
+              <p>Please don&apos;t refresh or close this page.</p>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

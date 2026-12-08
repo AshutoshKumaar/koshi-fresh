@@ -19,8 +19,6 @@ export default function ShopPage() {
     { id: "all", label: "All Categories" },
     { id: "makhana", label: "Makhana" },
     { id: "flour", label: "Flour & Powder" },
-    { id: "chocolate", label: "Chocolate" },
-    { id: "dry-fruits", label: "Nuts and Dry Fruits" },
   ];
   const brands = ["all", ...MAKHANA_BRANDS];
 
@@ -37,8 +35,12 @@ export default function ShopPage() {
   });
 
   const sortedProducts = [...filteredProducts].sort((a, b) => {
-    if (sortBy === "price-low") return a.variants[0].price - b.variants[0].price;
-    if (sortBy === "price-high") return b.variants[0].price - a.variants[0].price;
+    const priceFor = (product: (typeof filteredProducts)[number]) => product.variants
+      .map((variant) => variant.price)
+      .filter((price): price is number => price !== undefined)
+      .sort((first, second) => first - second)[0];
+    if (sortBy === "price-low") return (priceFor(a) ?? Number.POSITIVE_INFINITY) - (priceFor(b) ?? Number.POSITIVE_INFINITY);
+    if (sortBy === "price-high") return (priceFor(b) ?? Number.NEGATIVE_INFINITY) - (priceFor(a) ?? Number.NEGATIVE_INFINITY);
     if (sortBy === "rating") return b.rating - a.rating;
     return 0;
   });
@@ -56,7 +58,7 @@ export default function ShopPage() {
               Explore Our Brands & Products
             </h1>
             <p className="text-ivory/80 text-xs sm:text-base font-light leading-relaxed">
-              Shop Koshi Fresh Makhana, Madhur Phool Makhana and Krishna Phool Makhana, alongside flour, homemade chocolate, nuts and dry fruits.
+              Browse 24 graded makhana products and eight Flour & Powder listings from Koshi Fresh, Madhur, Krishna and Madhuban.
             </p>
           </div>
         </Container>
@@ -108,7 +110,7 @@ export default function ShopPage() {
                     : "bg-sand/30 text-charcoal hover:bg-sand/60"
                 }`}
               >
-                {cat.label}
+                {cat.label} ({cat.id === "all" ? STOREFRONT_PRODUCTS.length : STOREFRONT_PRODUCTS.filter((product) => product.category === cat.id).length})
               </button>
             ))}
           </div>
@@ -117,13 +119,14 @@ export default function ShopPage() {
             <span className="col-span-2 text-[11px] font-semibold uppercase tracking-wider text-stone sm:mr-1 sm:text-xs">Brand</span>
             {brands.map((brand) => (
               <button key={brand} type="button" onClick={() => setSelectedBrand(brand)} aria-pressed={selectedBrand === brand} className={`min-h-10 min-w-0 rounded-xl px-2 py-2 text-[11px] leading-tight font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest sm:px-3 sm:text-xs ${selectedBrand === brand ? "bg-forest text-white" : "bg-sand/30 text-charcoal hover:bg-sand/60"}`}>
-                {brand === "all" ? "All brands" : brand}
+                {brand === "all" ? `All brands (${STOREFRONT_PRODUCTS.length})` : `${brand} (${STOREFRONT_PRODUCTS.filter((product) => product.brand === brand).length})`}
               </button>
             ))}
           </div>
         </div>
 
         {/* Product Grid */}
+        <p className="mb-4 text-sm text-stone" aria-live="polite">Showing {sortedProducts.length} of {STOREFRONT_PRODUCTS.length} approved products</p>
         {sortedProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 lg:gap-8">
             {sortedProducts.map((product) => (
@@ -135,7 +138,7 @@ export default function ShopPage() {
             <span className="text-4xl mb-3 block">🔍</span>
             <h3 className="text-lg font-serif font-bold text-obsidian mb-2">No Products Found</h3>
             <p className="text-stone text-xs sm:text-sm max-w-sm mx-auto mb-6">
-              We couldn&apos;t find any products matching &quot;{searchQuery}&quot;. Try searching for makhana or almonds.
+              We couldn&apos;t find any products matching &quot;{searchQuery}&quot;. Try searching for a brand, Suta grade, makhana flour or powder.
             </p>
             <button
               onClick={() => {

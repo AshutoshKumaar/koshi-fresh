@@ -22,12 +22,12 @@ export default function CategoriesPage() {
     {
       id: "flour",
       title: "Flour & Powder",
-      subtitle: "Makhana Powder and Makhana and Wheat Mix Powder",
-      badge: "Makhana Powder",
+      subtitle: "Explore verified Makhana flour and powder listings from all four brands.",
+      badge: "Verified catalog products",
       image: "/category-flour-powder.webp",
       placeholder: "🥣",
       href: "/shop/flour",
-      highlights: ["Makhana Powder", "Makhana and Wheat Mix Powder", "Flour products", "From Renuka Enterprises"]
+      highlights: ["Koshi Fresh Makhana Powder", "400g, 800g and 1kg variants", "Prices shown where confirmed", "Browse by brand"]
     },
     {
       id: "chocolate",

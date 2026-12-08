@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Mail } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { STOREFRONT_PRODUCTS } from "@/data/products";
 
 // Feature Components
@@ -8,16 +8,14 @@ import { Hero } from "@/features/home/components/hero";
 import { TrustSection } from "@/features/home/components/trust-section";
 import { CategoriesGrid } from "@/features/home/components/categories-grid";
 import { ProductCardGrid } from "@/features/shop/components/product-card-grid";
-import { FeaturesGrid } from "@/features/home/components/features-grid";
 import { NutritionComparison } from "@/features/home/components/nutrition-comparison";
 import { HealthBenefits } from "@/features/home/components/health-benefits";
-import { ReviewsSection } from "@/features/home/components/reviews-section";
 import { InstagramGallery } from "@/features/home/components/instagram-gallery";
 
 // UI Components
 import { Container } from "@/components/ui/container";
 import { Section } from "@/components/ui/section";
-import { NewsletterSignup } from "@/features/home/components/newsletter-signup";
+
 
 export default function HomePage() {
   return (
@@ -60,21 +58,18 @@ export default function HomePage() {
         </Container>
       </Section>
 
-      {/* 5. WHY KOSHI FRESH (Our Core Standards & Trust) */}
+      {/* 5. Product information */}
       <Section size="sm" className="bg-ivory/40 border-t border-sand/50 py-8 md:py-16">
         <Container>
           <div className="text-center max-w-4xl mx-auto mb-7 md:mb-12">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-700/10 border border-emerald-700/30 text-emerald-800 text-xs font-sans font-bold uppercase tracking-widest mb-3">
-              🛡️ Lab Tested & FSSAI Certified
-            </span>
+
             <h2 className="font-section-title text-forest text-xl sm:text-3xl lg:text-4xl font-bold leading-tight sm:whitespace-nowrap tracking-wider">
-              Uncompromising Quality & Trust
+              Compare Products with Confidence
             </h2>
             <p className="font-body-premium text-charcoal/80 mt-3 text-base font-light leading-relaxed">
-              Every single batch is NABL lab tested, pesticide checked, and harvested directly from certified wetland farming cooperatives in Mithila.
+              Review the grade, ingredients, pack size, price, and availability on each product listing before you order.
             </p>
           </div>
-          <FeaturesGrid />
         </Container>
       </Section>
 
@@ -92,7 +87,7 @@ export default function HomePage() {
             <div className="lg:col-span-5 h-[380px] md:h-[480px] rounded-3xl overflow-hidden relative shadow-2xl border border-sand/80 group">
               <Image
                 src="/mithila-sourcing-harvest.jpg"
-                alt="Mithila Organic Harvest Sourcing"
+                alt="Makhana sourcing image"
                 fill
                 sizes="(max-width: 1023px) 100vw, 42vw"
                 className="object-cover object-center group-hover:scale-108 transition-transform duration-700"
@@ -102,57 +97,55 @@ export default function HomePage() {
               {/* Floating Badge */}
               <div className="absolute top-4 left-4 z-10">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-gold-light text-xs font-sans font-bold uppercase tracking-wider border border-white/20">
-                  📍 Madhubani & Darbhanga, Bihar
+                  ÃƒÂ°Ã…Â¸Ã¢â‚¬Å“Ã‚Â Madhubani & Darbhanga, Bihar
                 </span>
               </div>
 
               {/* Photo Description Card */}
               <div className="absolute bottom-5 left-5 right-5 p-4 rounded-2xl bg-black/60 backdrop-blur-md border border-white/20 text-white text-xs font-sans">
-                <span className="font-bold text-gold-light block text-sm mb-0.5">Direct Wetland Harvesting</span>
-                Preserving ancient 100-year-old pond lotus farming techniques in Mithila.
+                <span className="font-bold text-gold-light block text-sm mb-0.5">Makhana Product Range</span>
+                Browse product grades, forms, pack sizes, and current availability.
               </div>
             </div>
 
             {/* Right Column: Editorial Copy & 3 Sourcing Pillars */}
             <div className="lg:col-span-7 space-y-6 text-left">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-xs font-sans font-bold uppercase tracking-widest mb-3 shadow-premium-sm">
-                  🌾 Sourcing Heritage & Farm Cooperatives
-                </span>
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-xs font-sans font-bold uppercase tracking-widest mb-3 shadow-premium-sm">Product range</span>
                 <h2 className="font-section-title text-forest text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight tracking-wide">
-                  Grown in wetlands. <br />
-                  Sourced straight from Mithila.
+                  Choose a grade. <br />
+                  Find your pack size.
                 </h2>
                 <p className="font-body-premium text-charcoal/90 mt-4 text-base font-light leading-relaxed">
-                  Mithilanchal, Bihar is the historic global origin of premium Foxnuts (Makhana). The unique wetland ecosystem and mineral-rich pond beds produce seeds with nutrition density found nowhere else on earth. We eliminate middleman exploitation to bring pure, unadulterated superfoods straight to your doorstep.
+                  Explore raw and roasted makhana, graded listings, flour, and powder. Each product page shows its available variants, product information, price, and stock status.
                 </p>
               </div>
 
               {/* 3 Sourcing Pillar Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                 <div className="p-4 rounded-2xl bg-white border border-sand/70 shadow-premium-sm hover:shadow-md transition-all">
-                  <span className="text-xl block mb-1">🏛️</span>
-                  <h4 className="font-serif text-sm font-bold text-obsidian">Ancient Lotus Ponds</h4>
-                  <p className="text-[11px] font-sans text-stone mt-1">Preserved across generations in Madhubani.</p>
+                  <span className="text-xl block mb-1" aria-hidden="true">01</span>
+                  <h4 className="font-serif text-sm font-bold text-obsidian">Makhana Grades</h4>
+                  <p className="text-[11px] font-sans text-stone mt-1">Compare the grades listed in the catalog.</p>
                 </div>
                 <div className="p-4 rounded-2xl bg-white border border-sand/70 shadow-premium-sm hover:shadow-md transition-all">
-                  <span className="text-xl block mb-1">🤝</span>
-                  <h4 className="font-serif text-sm font-bold text-obsidian">Fair-Trade Co-ops</h4>
-                  <p className="text-[11px] font-sans text-stone mt-1">Direct profits to 500+ soil keeper families.</p>
+                  <span className="text-xl block mb-1" aria-hidden="true">02</span>
+                  <h4 className="font-serif text-sm font-bold text-obsidian">Pack Sizes</h4>
+                  <p className="text-[11px] font-sans text-stone mt-1">Available sizes vary by product listing.</p>
                 </div>
                 <div className="p-4 rounded-2xl bg-white border border-sand/70 shadow-premium-sm hover:shadow-md transition-all">
-                  <span className="text-xl block mb-1">☀️</span>
-                  <h4 className="font-serif text-sm font-bold text-obsidian">Natural Sun-Drying</h4>
-                  <p className="text-[11px] font-sans text-stone mt-1">Zero chemical sulfur; dried on bamboo mats.</p>
+                  <span className="text-xl block mb-1" aria-hidden="true">03</span>
+                  <h4 className="font-serif text-sm font-bold text-obsidian">Product Forms</h4>
+                  <p className="text-[11px] font-sans text-stone mt-1">Raw, roasted, flour, and powder options.</p>
                 </div>
               </div>
 
               <div className="pt-2">
                 <Link
-                  href="/about"
+                  href="/shop"
                   className="inline-flex items-center justify-center font-sans font-bold rounded-xl transition-all duration-300 bg-forest text-ivory hover:bg-forest-light shadow-premium-md h-12 px-7 text-sm cursor-pointer select-none text-center"
                 >
-                  Explore Our Sourcing Story
+                  Explore the Catalog
                 </Link>
               </div>
             </div>
@@ -161,70 +154,18 @@ export default function HomePage() {
       </Section>
 
       {/* 9. CUSTOMER REVIEWS */}
-      <ReviewsSection />
 
       {/* 10. INSTAGRAM GALLERY */}
       <InstagramGallery />
 
       {/* 11. NEWSLETTER SUBSCRIPTION (Full-Width Edge-To-Edge) */}
-      <section id="contact" className="w-full bg-gradient-to-br from-forest-dark via-forest to-emerald-950 text-ivory py-20 md:py-28 relative overflow-hidden border-t border-gold/30">
-        {/* Ambient Background Glow */}
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gold/10 rounded-full filter blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-emerald-500/10 rounded-full filter blur-[120px] pointer-events-none" />
-
-        <Container>
-          <div className="max-w-3xl mx-auto space-y-7 z-10 relative text-center">
-            <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 inline-flex items-center justify-center mx-auto mb-1 shadow-premium-sm">
-              <Mail className="h-6 w-6 text-gold-light" />
-            </div>
-
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gold/20 border border-gold/40 text-gold-light text-xs font-sans font-bold uppercase tracking-widest mb-3 shadow-premium-sm">
-                ✨ Exclusive VIP Member Access
-              </span>
-              <h2 className="font-section-title text-white text-2xl sm:text-4xl lg:text-5xl font-bold leading-tight sm:whitespace-nowrap tracking-wider">
-                Join the Koshi Fresh Circle
-              </h2>
-              <p className="font-body-premium text-ivory/90 mt-3 text-base sm:text-lg font-light leading-relaxed max-w-2xl mx-auto">
-                Subscribe to receive <strong className="font-semibold text-gold-light">15% OFF your first order</strong>, seasonal harvest updates, and healthy superfood recipes directly in your inbox.
-              </p>
-            </div>
-
-            {/* 3 VIP Benefit Tags */}
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 pt-1 text-xs font-sans text-ivory/80">
-              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-black/30 border border-white/15">
-                🏷️ 15% OFF First Order
-              </span>
-              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-black/30 border border-white/15">
-                🌾 Fresh Harvest Drops
-              </span>
-              <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-black/30 border border-white/15">
-                📩 Zero Spam Promise
-              </span>
-            </div>
-
-            <NewsletterSignup />
-          </div>
-        </Container>
-      </section>
-
-      <section aria-label="Koshi Fresh sourcing promise" className="relative overflow-hidden border-y border-gold/25 bg-gradient-to-r from-forest-dark via-forest to-forest-dark py-3.5 sm:py-4">
-        <p className="sr-only">Farm-fresh foxnuts sourced straight from Mithila, with care for local farming communities.</p>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-forest-dark to-transparent sm:w-16" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-forest-dark to-transparent sm:w-16" />
-        <div aria-hidden="true" className="animate-marquee flex w-max items-center">
-          {[0, 1].map((copy) => (
-            <div key={copy} className="flex shrink-0 items-center gap-5 px-3 sm:gap-8 sm:px-5">
-              {["Farm-fresh foxnuts", "Sourced straight from Mithila", "Supporting local farming communities", "Pure, carefully selected superfoods"].map((message) => (
-                <span key={message} className="inline-flex items-center gap-5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.12em] text-ivory sm:gap-8 sm:text-xs sm:tracking-[0.16em]">
-                  {message}
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold-light shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      </section>
+      <section id="contact" className="border-t border-gold/30 bg-gradient-to-br from-forest-dark via-forest to-emerald-950 py-16 text-center text-ivory md:py-20">
+  <Container>
+    <h2 className="font-section-title text-2xl font-bold text-white sm:text-4xl">Questions about a product or order?</h2>
+    <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-ivory/90 sm:text-base">Contact Koshi Fresh support for help with product details, delivery, or order tracking.</p>
+    <Link href="/contact" className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gold px-7 text-sm font-bold text-obsidian shadow-premium-md transition-colors hover:bg-gold-light">Contact Us</Link>
+  </Container>
+</section>
     </div>
   );
 }

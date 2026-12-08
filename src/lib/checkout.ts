@@ -5,6 +5,7 @@ export type PaymentMethod = "upi" | "cod" | "card";
 export interface RequestedCartItem { slug: string; variantId: string; quantity: number }
 export interface TrustedCartItem {
   slug: string;
+  brand: string;
   variantId: string;
   name: string;
   weight: string;
@@ -23,11 +24,28 @@ export function validateCart(value: unknown): TrustedCartItem[] {
     const item = raw as Partial<RequestedCartItem>;
     if (typeof item.slug !== "string" || typeof item.variantId !== "string") throw new Error("Invalid cart item.");
     if (!Number.isInteger(item.quantity) || !item.quantity || item.quantity < 1 || item.quantity > 50) throw new Error("Quantity must be between 1 and 50.");
-    const product = PRODUCTS.find((entry) => entry.slug === item.slug);
-    const variant = product?.variants.find((entry) => entry.id === item.variantId);
-    if (!product || !variant || !variant.inStock) throw new Error("A product in your cart is unavailable.");
+    let product = PRODUCTS.find((entry) => entry.slug === item.slug);
+    let variant = product?.variants.find((entry) => entry.id === item.variantId);
+    // Resolve pre-consolidation Koshi cart lines that used a source listing slug with a
+    // sibling grade SKU. The original source product and variant IDs remain intact.
+    if (!variant && product?.brand === "Koshi Fresh" && product.legacyRedirectSlug) {
+      const canonicalProduct = PRODUCTS.find((entry) => entry.slug === product?.legacyRedirectSlug);
+      const canonicalVariant = canonicalProduct?.variants.find((entry) => entry.id === item.variantId);
+      if (canonicalProduct && canonicalVariant) {
+        product = canonicalProduct;
+        variant = canonicalVariant;
+      }
+    }
+    if (!product || !variant) {
+      const replacement = product?.legacyRedirectSlug;
+      throw new Error(replacement
+        ? `This saved cart option is no longer available. Review the current sizes here: /product/${replacement}`
+        : "A product option in your cart is no longer available. Remove it and choose a current variant.");
+    }
+    if (!variant.inStock) throw new Error("A product in your cart is unavailable.");
+    if (variant.price === undefined || !Number.isFinite(variant.price) || variant.price <= 0) throw new Error(`Price is not available for ${product.name} (${variant.weight}).`);
     if (!Number.isFinite(variant.weightGrams) || variant.weightGrams <= 0) throw new Error(`Weight is missing for ${product.name} (${variant.weight}).`);
-    result.push({ slug: product.slug, variantId: variant.id, name: product.name, weight: variant.weight, weightGrams: variant.weightGrams, price: variant.price, quantity: item.quantity, sku: variant.id, image: product.images[0] });
+    result.push({ slug: product.slug, brand: product.brand, variantId: variant.id, name: product.name, weight: variant.weight, weightGrams: variant.weightGrams, price: variant.price, quantity: item.quantity, sku: variant.id, image: product.images[0] });
   }
   return result;
 }

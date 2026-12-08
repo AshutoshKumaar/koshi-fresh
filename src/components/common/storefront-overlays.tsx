@@ -47,7 +47,7 @@ export default function StorefrontOverlays() {
           <DialogHeader className="pr-8 text-left">
             <DialogTitle className="text-xl font-bold text-forest sm:text-2xl">Find your fresh favorite</DialogTitle>
             <DialogDescription className="text-xs leading-relaxed sm:text-sm">
-              Search makhana, dry fruits, and healthy snacks.
+              Search graded makhana, flour and powder from our four brands.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -56,7 +56,7 @@ export default function StorefrontOverlays() {
               <Input
                 autoFocus
                 aria-label="Search products"
-                placeholder="Try “roasted makhana” or “almonds”"
+                placeholder="Try “6 Suta” or “makhana flour”"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 className="h-12 rounded-2xl border-sand bg-ivory/70 pl-10 pr-11 text-base shadow-inner focus-visible:ring-forest"
@@ -140,7 +140,7 @@ export default function StorefrontOverlays() {
                     <div className="flex-grow min-w-0">
                       <h4 className="text-sm font-serif font-medium text-obsidian truncate">{product.name}</h4>
                       <p className="text-xs text-stone font-sans">{variant.weight} × {item.quantity}</p>
-                      <span className="text-sm font-sans font-bold text-forest block mt-1">₹{variant.price * item.quantity}</span>
+                      <span className="text-sm font-sans font-bold text-forest block mt-1">{variant.price !== undefined ? `INR ${variant.price * item.quantity}` : "Price unavailable"}</span>
                       <div className="mt-2 inline-flex h-9 items-center rounded-lg border border-sand" aria-label={`Quantity ${item.quantity}`}><button type="button" onClick={() => updateCartQuantity(item.slug, item.variantId, item.quantity - 1)} className="flex h-9 w-9 items-center justify-center rounded-l-lg text-forest hover:bg-forest/5 focus-visible:ring-2 focus-visible:ring-forest" aria-label={`Decrease ${product.name} quantity`}><Minus className="h-4 w-4" /></button><span className="min-w-8 text-center text-sm font-semibold">{item.quantity}</span><button type="button" onClick={() => updateCartQuantity(item.slug, item.variantId, item.quantity + 1)} className="flex h-9 w-9 items-center justify-center rounded-r-lg text-forest hover:bg-forest/5 focus-visible:ring-2 focus-visible:ring-forest" aria-label={`Increase ${product.name} quantity`}><Plus className="h-4 w-4" /></button></div>
                     </div>
                     <button type="button" onClick={() => removeFromCart(item.slug, item.variantId)} className="flex h-10 w-10 items-center justify-center rounded-full text-stone hover:bg-red-50 hover:text-feedback-error transition-colors cursor-pointer" aria-label={`Remove ${product.name}`}>

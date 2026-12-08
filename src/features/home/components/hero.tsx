@@ -8,44 +8,44 @@ const SLIDES = [
   {
     id: 1,
     bgImage: "/hero-lotus-farm-bg.jpg",
-    badge: "100% Premium & Sourced From Mithila, Bihar",
-    titlePrefix: "Healthy Snacking",
-    titleHighlight: "Starts Here",
-    subtitle: "Naturally harvested from Bihar. Protein Rich. No Preservatives. 100% Premium.",
+    badge: "Explore the Koshi Fresh Catalog",
+    titlePrefix: "Makhana and",
+    titleHighlight: "More",
+    subtitle: "Browse makhana grades, raw and roasted options, flour, powder, and other listed products.",
     ctaText: "Shop Now",
     ctaHref: "#shop",
     secondaryCtaText: "Learn More",
     secondaryCtaHref: "#story",
-    studioCardTitle: "Handpicked Mithila Makhana",
-    studioCardDesc: "Sun-dried 9mm+ jumbo grade foxnuts crafted for superior crunch.",
+    studioCardTitle: "Browse Makhana",
+    studioCardDesc: "Compare grades and available pack sizes on product pages.",
   },
   {
     id: 2,
     bgImage: "/hero-golden-harvest-bg.jpg",
-    badge: "Direct Farming Cooperatives Partnership",
-    titlePrefix: "Direct From Wetland",
-    titleHighlight: "Pond Cooperatives",
-    subtitle: "Empowering soil keepers of Bihar with fair-trade values while bringing pure, unadulterated nature directly to your doorstep.",
+    badge: "Grades and Pack Sizes",
+    titlePrefix: "Choose a Grade",
+    titleHighlight: "Find Your Pack",
+    subtitle: "Review listed grades, pack sizes, prices, and availability before adding a product to your cart.",
     ctaText: "Shop Now",
     ctaHref: "#shop",
-    secondaryCtaText: "Our Sourcing Story",
-    secondaryCtaHref: "#story",
-    studioCardTitle: "Direct Farmer Sourcing",
-    studioCardDesc: "Preserving ancient pond harvesting techniques in Madhubani.",
+    secondaryCtaText: "Browse Categories",
+    secondaryCtaHref: "/categories",
+    studioCardTitle: "Compare Product Listings",
+    studioCardDesc: "Current product information and available options appear on each listing.",
   },
   {
     id: 3,
     bgImage: "/hero-gourmet-spices-bg.jpg",
-    badge: "Slow Roasted in Pure A2 Cow Ghee",
-    titlePrefix: "Clean Label",
-    titleHighlight: "Organic Superfoods",
-    subtitle: "Flavored with organic spices & ghee. Zero sulfur treatment, zero artificial additives, 100% clean label.",
+    badge: "Raw, Roasted, Flour and Powder",
+    titlePrefix: "Explore Different",
+    titleHighlight: "Product Forms",
+    subtitle: "Browse the products currently available in the Koshi Fresh catalog.",
     ctaText: "Shop Now",
     ctaHref: "#shop",
-    secondaryCtaText: "View Nutrition",
-    secondaryCtaHref: "#comparison",
-    studioCardTitle: "Ghee Roasted Perfection",
-    studioCardDesc: "Rich in calcium, protein, and antioxidants for daily energy.",
+    secondaryCtaText: "View Categories",
+    secondaryCtaHref: "/categories",
+    studioCardTitle: "Product Details",
+    studioCardDesc: "Check ingredients, pack size, price, and availability on each product page.",
   },
 ];
 
@@ -146,10 +146,10 @@ export function Hero() {
           {/* Clean Trust Badges */}
           <div className="pt-4 border-t border-ivory/20">
             <span className="text-[10px] font-sans font-semibold text-ivory/70 uppercase tracking-widest block mb-2.5">
-              Certified Koshi Quality Assurance
+              Helpful shopping information
             </span>
             <div className="flex flex-wrap gap-2">
-              {["FSSAI Certified", "Farm Fresh", "No Preservatives", "Protein Rich"].map((badge) => (
+              {["Grades shown per listing", "Pack sizes vary by product", "Delivery rates at checkout", "Stock status shown"].map((badge) => (
                 <div
                   key={badge}
                   className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-ivory/20 bg-black/20 backdrop-blur-sm text-[10px] md:text-[11px] font-sans font-medium text-ivory/90 px-2.5 py-1 shadow-premium-sm"
