@@ -7,6 +7,9 @@ import { reserveInventoryInTransaction, releaseInventoryInTransaction, commitInv
 import { restockInventoryOnceInTransaction } from "../src/lib/inventory-restock.mjs";
 import { applyRefundWebhookInTransaction, reserveRefundRequestInTransaction } from "../src/lib/refund-lifecycle.mjs";
 import { applyCurrentCapturedPaymentInTransaction, applyLegacyCapturedPaymentInTransaction, applyLegacyPaymentFailureInTransaction, releaseExpiredPrepaidInTransaction } from "../src/lib/payment-compatibility.mjs";
+import { prepareAdminOrderStatusUpdate } from "../src/lib/admin-order-status.mjs";
+import { leaseExistingRazorpayPaymentInTransaction } from "../src/lib/payment-retry.mjs";
+import { createOrderOnceInTransaction } from "../src/lib/order-create-once.mjs";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
 const suite = emulatorHost ? test : test.skip;
@@ -23,6 +26,104 @@ suite("Firestore Emulator serializes concurrent last-unit reservations", async (
   assert.equal(results.filter((result) => result.ok).length, 1);
   assert.equal((await ref.get()).get("reservedQuantity"), 1);
   await ref.delete();
+});
+
+suite("Firestore Emulator atomically applies prepaid and COD admin approvals", async () => {
+  const paidId = "admin-paid-" + randomUUID();
+  const codId = "admin-cod-" + randomUUID();
+  const paidRef = db.collection("orders").doc(paidId);
+  const codRef = db.collection("orders").doc(codId);
+  await paidRef.create({
+    paymentMethod: "PREPAID", paymentStatus: "PAID", payment: { method: "razorpay", status: "paid", transactionId: "pay_fixture" },
+    orderStatus: "confirmed", fulfillment: { status: "confirmed" }, shipping: { status: "confirmed" },
+    inventoryReservation: { status: "COMMITTED", items: [{ sku: "fixture-paid", quantity: 1 }] }, reservationStatus: "COMMITTED",
+    customer: { name: "Fixture customer" }, statusHistory: [{ status: "confirmed", note: "verified" }],
+  });
+  await codRef.create({
+    paymentMethod: "COD", paymentStatus: "COLLECT_ON_DELIVERY", payment: { method: "cod", status: "collect_on_delivery" },
+    orderStatus: "cod_pending_confirmation", fulfillment: { status: "cod_pending_confirmation" }, shipping: { status: "pending" },
+    inventoryReservation: { status: "RESERVED", items: [{ sku: "fixture-cod", quantity: 1 }] }, reservationStatus: "RESERVED",
+    codConfirmationExpiresAt: Timestamp.fromMillis(Date.now() + 60_000), statusHistory: [],
+  });
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(paidRef);
+    const update = prepareAdminOrderStatusUpdate({ data: snapshot.data(), currentStatus: "confirmed", targetStatus: "preparing" });
+    assert.equal(update.ok, true);
+    transaction.update(paidRef, update.patch);
+  });
+  const prepared = await paidRef.get();
+  assert.equal(prepared.get("orderStatus"), "preparing");
+  assert.equal(prepared.get("payment.transactionId"), "pay_fixture");
+  assert.equal(prepared.get("inventoryReservation.status"), "COMMITTED");
+  assert.equal(prepared.get("customer.name"), "Fixture customer");
+  assert.equal(prepared.get("statusHistory").length, 2);
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(codRef);
+    const update = prepareAdminOrderStatusUpdate({ data: snapshot.data(), currentStatus: "cod_pending_confirmation", targetStatus: "cod_confirmed" });
+    assert.equal(update.ok, true);
+    transaction.update(codRef, update.patch);
+  });
+  const confirmedCod = await codRef.get();
+  assert.equal(confirmedCod.get("orderStatus"), "cod_confirmed");
+  assert.equal(confirmedCod.get("paymentStatus"), "COLLECT_ON_DELIVERY");
+  assert.equal(confirmedCod.get("payment.status"), "collect_on_delivery");
+  assert.equal(confirmedCod.get("inventoryReservation.status"), "RESERVED");
+  assert.equal(confirmedCod.get("codConfirmationExpiresAt"), undefined);
+
+  const unpaid = prepareAdminOrderStatusUpdate({
+    currentStatus: "confirmed", targetStatus: "preparing",
+    data: { paymentMethod: "PREPAID", paymentStatus: "PENDING", inventoryReservation: { status: "RESERVED", items: [{ sku: "fixture", quantity: 1 }] } },
+  });
+  assert.equal(unpaid.ok, false);
+  await paidRef.delete();
+  await codRef.delete();
+});
+
+suite("Firestore Emulator resumes a pending Razorpay attempt without a second reservation", async () => {
+  const id = "resume-" + randomUUID();
+  const sku = "resume-stock-" + randomUUID();
+  const orderRef = db.collection("orders").doc(id);
+  const stockRef = inventory.doc(sku);
+  await stockRef.create({ sku, quantity: 3, reservedQuantity: 1, physicalStockVerified: true, physicalStockVerifiedAt: Timestamp.now() });
+  await orderRef.create({
+    userId: "fixture-user", paymentMethod: "PREPAID", paymentStatus: "PENDING", paymentPending: true,
+    payment: { method: "razorpay", status: "pending", razorpayOrderId: "provider-resume" },
+    orderStatus: "pending_payment", paymentExpiresAt: Timestamp.fromMillis(Date.now() - 1),
+    inventoryReservation: { status: "reserved", items: [{ sku, quantity: 1 }] }, reservationStatus: "RESERVED",
+  });
+  const resume = (leaseId) => db.runTransaction((transaction) => leaseExistingRazorpayPaymentInTransaction(transaction, orderRef, {
+    userId: "fixture-user", providerOrderId: "provider-resume", leaseId, paymentExpiresAt: new Date(Date.now() + 30 * 60_000),
+  }));
+  assert.equal(await resume("lease-fixture-123456"), "resumed");
+  assert.equal(await resume("lease-fixture-123456"), "resumed");
+  assert.equal(await resume("lease-other-123456"), "busy");
+  assert.equal((await stockRef.get()).get("reservedQuantity"), 1);
+  assert.equal((await db.collection("orders").where("userId", "==", "fixture-user").where("payment.razorpayOrderId", "==", "provider-resume").get()).size, 1);
+  await orderRef.delete();
+  await stockRef.delete();
+});
+
+suite("Firestore Emulator deduplicates order creation and reserves stock once", async () => {
+  const id = "idempotent-" + randomUUID();
+  const sku = "idempotent-stock-" + randomUUID();
+  const orderRef = db.collection("orders").doc(id);
+  const requestRef = db.collection("orderRequests").doc("request-" + randomUUID());
+  const stockRef = inventory.doc(sku);
+  await stockRef.create({ sku, quantity: 4, reservedQuantity: 0, physicalStockVerified: true, physicalStockVerifiedAt: Timestamp.now() });
+  const orderData = { orderId: id, userId: "fixture-user", orderStatus: "pending_payment", payment: { method: "razorpay", status: "pending" }, inventoryReservation: { status: "reserved", items: [{ sku, quantity: 1 }] } };
+  const create = () => db.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
+    requestRef, orderRef, orderId: id, userId: "fixture-user", orderData, inventoryCollection: inventory, trackedQuantities: new Map([[sku, 1]]),
+  }));
+  const results = await Promise.all([create(), create()]);
+  assert.deepEqual(results, [id, id]);
+  assert.equal((await db.collection("orders").where("userId", "==", "fixture-user").where("orderId", "==", id).get()).size, 1);
+  assert.equal((await requestRef.get()).get("orderId"), id);
+  assert.equal((await stockRef.get()).get("reservedQuantity"), 1);
+  await orderRef.delete();
+  await requestRef.delete();
+  await stockRef.delete();
 });
 
 suite("Firestore Emulator commits a verified reservation exactly once", async () => {
@@ -212,6 +313,39 @@ suite("Firestore Emulator sends a current-schema capture without a reservation t
   assert.equal(saved.get("inventoryReservation.status"), "needs_manual_review");
   assert.equal(saved.get("inventoryReservation.items"), undefined);
   await orderRef.delete();
+});
+
+suite("Firestore Emulator keeps delayed captures in manual review after an expired reservation", async () => {
+  const id = "delayed-capture-" + randomUUID();
+  const sku = "delayed-stock-" + randomUUID();
+  const orderRef = db.collection("orders").doc(id);
+  const stockRef = inventory.doc(sku);
+  await stockRef.create({ sku, quantity: 4, reservedQuantity: 1, physicalStockVerified: true, physicalStockVerifiedAt: Timestamp.now() });
+  await orderRef.create({
+    paymentMethod: "PREPAID", paymentStatus: "PENDING", paymentPending: true,
+    payment: { method: "razorpay", status: "pending", razorpayOrderId: "provider-delayed" },
+    orderStatus: "pending_payment", paymentExpiresAt: Timestamp.fromMillis(Date.now() - 1000),
+    items: [{ sku, quantity: 1 }], inventoryReservation: { status: "reserved", items: [{ sku, quantity: 1 }] }, reservationStatus: "RESERVED",
+  });
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(orderRef);
+    const released = await releaseExpiredPrepaidInTransaction(transaction, orderRef, snapshot.data(), inventory);
+    assert.equal(released, true);
+  });
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(orderRef);
+    const result = await applyCurrentCapturedPaymentInTransaction(transaction, orderRef, snapshot.data(), "pay-delayed", "provider-delayed", inventory);
+    assert.equal(result.manualReview, true);
+  });
+  const saved = await orderRef.get();
+  assert.equal(saved.get("payment.status"), "paid");
+  assert.equal(saved.get("orderStatus"), "verification_pending");
+  assert.equal(saved.get("fulfillment.status"), "manual_review");
+  assert.equal(saved.get("reservationStatus"), "MANUAL_REVIEW");
+  assert.equal((await stockRef.get()).get("quantity"), 4);
+  assert.equal((await stockRef.get()).get("reservedQuantity"), 0);
+  await orderRef.delete();
+  await stockRef.delete();
 });
 
 suite("Firestore Emulator admits a paid cancellation refund reservation only once", async () => {

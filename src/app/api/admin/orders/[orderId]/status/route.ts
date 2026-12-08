@@ -1,32 +1,13 @@
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { normalizeOrderStatus, type OrderStatus } from "@/lib/order-status";
 import { releaseInventoryReservation } from "@/lib/razorpay";
-import { canCancelBeforeDispatch, canConfirmCod, canProcessOrder, canonicalPaymentMethod, codPaymentStatusAfterDelivery, codReturnRequiresReturnWorkflow } from "@/lib/order-lifecycle.mjs";
+import { canonicalPaymentMethod } from "@/lib/order-lifecycle.mjs";
 import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
+import { prepareAdminOrderStatusUpdate } from "@/lib/admin-order-status.mjs";
 
 export const runtime = "nodejs";
-
-const transitions: Partial<Record<OrderStatus, OrderStatus[]>> = {
-  verification_pending: ["confirmed", "cancelled"],
-  confirmed: ["preparing", "cancelled"],
-  preparing: ["cancelled"],
-  shipped: ["in_transit", "rto"],
-  in_transit: ["out_for_delivery", "rto"],
-  out_for_delivery: ["delivered", "rto"],
-};
-const lifecycleTransitions: Record<string, string[]> = {
-  pending_payment: ["cancelled"],
-  cod_pending_confirmation: ["cod_confirmed", "cancelled"],
-  cod_confirmed: ["preparing", "cancelled"],
-  confirmed: ["preparing", "cancelled"],
-  preparing: ["cancelled"],
-  shipped: ["in_transit", "rto"],
-  in_transit: ["out_for_delivery", "rto"],
-  out_for_delivery: ["delivered", "rto"],
-};
 
 function validOrderId(value: string) {
   return Boolean(value) && value.length <= 160 && !/[/.\[\]#?]/.test(value);
@@ -48,8 +29,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ order
     const beforeTransition = await ref.get();
     if (beforeTransition.exists) {
       const expiryState = await reconcileExpiredPrepaidOrder(ref);
-      if (["pending", "unresolved", "manual_review"].includes(expiryState)) {
+      if (["pending", "resumable", "unresolved", "manual_review"].includes(expiryState)) {
         return NextResponse.json({ success: false, message: "Payment has expired and is still being reconciled. Do not process or cancel this order yet." }, { status: 409 });
+      }
+      if (targetStatus === "cancelled") {
+        const beforeData = beforeTransition.data() ?? {};
+        const beforePayment = beforeData.payment && typeof beforeData.payment === "object" ? beforeData.payment as Record<string, unknown> : {};
+        const method = canonicalPaymentMethod(beforeData.paymentMethod ?? beforePayment.method);
+        const paymentStatus = String(beforeData.paymentStatus ?? beforePayment.status ?? "").toLowerCase();
+        const hasProviderOrder = typeof beforePayment.razorpayOrderId === "string" && beforePayment.razorpayOrderId.length > 0;
+        if (method === "PREPAID" && paymentStatus !== "paid" && paymentStatus !== "failed" && hasProviderOrder) {
+          if (expiryState === "paid" || expiryState === "captured") return NextResponse.json({ success: false, message: "This payment is confirmed. Refresh the order before taking another action." }, { status: 409 });
+          if (expiryState !== "expired") return NextResponse.json({ success: false, message: "Razorpay has not confirmed this payment as failed. The order and stock remain safely on hold." }, { status: 409 });
+        }
       }
     }
     let nextStatus: OrderStatus | null = null;
@@ -57,40 +49,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ order
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) return;
       const data = snapshot.data() ?? {};
-      const payment = data.payment && typeof data.payment === "object" ? data.payment as Record<string, unknown> : {};
-      const method = canonicalPaymentMethod(data.paymentMethod ?? payment.method);
-      const paymentStatus = data.paymentStatus ?? payment.status;
       const shipping = data.shipping && typeof data.shipping === "object" ? data.shipping as Record<string, unknown> : {};
       const rawCurrent = typeof data.orderStatus === "string" ? data.orderStatus : "";
       const current = ["pending_payment", "cod_pending_confirmation", "cod_confirmed"].includes(rawCurrent) ? rawCurrent : normalizeOrderStatus(rawCurrent || shipping.status);
-      if (!(lifecycleTransitions[current] ?? transitions[current as OrderStatus] ?? []).includes(targetStatus)) return;
-      const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation as { status?: unknown; items?: unknown } : {};
-      const hasTrackedReservation = Array.isArray(reservation.items) && reservation.items.length > 0;
-      if (targetStatus === "cod_confirmed") {
-        if (!canConfirmCod({ method, paymentStatus, reservationStatus: reservation.status }) || !hasTrackedReservation) return;
-      }
-      if (targetStatus === "confirmed" && (method === "COD" || paymentStatus !== "PAID" && payment.status !== "paid" || hasTrackedReservation && reservation.status !== "committed")) return;
-      if (targetStatus === "preparing") {
-        const ready = canProcessOrder({ method, paymentStatus, orderStatus: current, reservationStatus: reservation.status ?? data.reservationStatus });
-        if (!ready || hasTrackedReservation && method === "PREPAID" && reservation.status !== "committed" || hasTrackedReservation && method === "COD" && reservation.status !== "reserved" && reservation.status !== "committed") return;
-      }
-      if (targetStatus === "cancelled") {
-        if (!canCancelBeforeDispatch(current) || codReturnRequiresReturnWorkflow(current)) return;
-        if (method === "PREPAID" && (paymentStatus === "PAID" || payment.status === "paid")) return;
-        await releaseInventoryReservation(transaction, ref, data);
-      }
+      const update = prepareAdminOrderStatusUpdate({ data, currentStatus: current, targetStatus });
+      if (!update.ok) return;
+      if (targetStatus === "cancelled") await releaseInventoryReservation(transaction, ref, data);
       nextStatus = targetStatus as OrderStatus;
-      transaction.update(ref, {
-        orderStatus: targetStatus,
-        "fulfillment.status": targetStatus,
-        "shipping.status": targetStatus,
-        ...(targetStatus === "cancelled" && method === "PREPAID" ? { paymentStatus: "FAILED", "payment.status": "failed", "payment.failureReason": "Order cancelled before payment" } : {}),
-        ...(targetStatus === "cancelled" ? { cancellationReason: method === "COD" ? "COD order rejected or cancelled before dispatch" : "Order cancelled before dispatch" } : {}),
-        ...(targetStatus === "delivered" && method === "COD" ? { paymentStatus: codPaymentStatusAfterDelivery(method), "payment.status": "collect_on_delivery" } : {}),
-        codConfirmationExpiresAt: targetStatus === "cod_confirmed" ? FieldValue.delete() : data.codConfirmationExpiresAt,
-        statusHistory: FieldValue.arrayUnion({ status: targetStatus, timestamp: Timestamp.now(), note: targetStatus === "cod_confirmed" ? "COD order confirmed" : targetStatus === "confirmed" ? "Prepaid order confirmed" : targetStatus === "preparing" ? "Preparation started" : `Order ${targetStatus.replaceAll("_", " ")}` }),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      transaction.update(ref, update.patch);
     });
     if (nextStatus === null) {
       const exists = await ref.get();

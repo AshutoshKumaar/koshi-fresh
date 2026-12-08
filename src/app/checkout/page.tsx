@@ -54,12 +54,8 @@ function loadRazorpayCheckout() {
 }
 
 function getPaymentLeaseId(orderId: string) {
-  const storageKey = `koshi-fresh-payment-lease-${orderId}`;
-  try {
-    let leaseId = window.sessionStorage.getItem(storageKey);
-    if (!leaseId) { leaseId = window.crypto.randomUUID(); window.sessionStorage.setItem(storageKey, leaseId); }
-    return leaseId;
-  } catch { return window.crypto.randomUUID(); }
+  void orderId;
+  return window.crypto.randomUUID();
 }
 
 function getOrderIdempotencyKey() {
@@ -328,6 +324,11 @@ export default function CheckoutPage() {
       const paymentOrder = await paymentResponse.json().catch(() => null);
       if (!paymentResponse.ok || !paymentOrder?.success) {
         if (paymentOrder?.expired) clearOrderIdempotencyKey(idempotencyKey);
+        if (paymentOrder?.pending) {
+          setCanRetryPaymentPreparation(false);
+          setPaymentError(typeof paymentOrder.message === "string" ? paymentOrder.message : "Payment status is still being confirmed. Check My Orders before starting another payment.");
+          return;
+        }
         throw new Error(typeof paymentOrder?.message === "string" ? paymentOrder.message : "Could not start secure payment. Your order and cart are saved; retry payment to continue.");
       }
       if (paymentOrder.paid) {
@@ -368,7 +369,7 @@ export default function CheckoutPage() {
             }
           })();
         },
-        modal: { ondismiss: () => { setIsRazorpayOpen(false); setCheckoutPaymentPhase(null); setCanRetryPaymentPreparation(true); setPaymentError("Payment window closed. Your order is saved, and you can safely retry payment."); void fetch("/api/payment/razorpay/release", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ orderId: result.orderId, leaseId }) }); } },
+        modal: { ondismiss: () => { setIsRazorpayOpen(false); setCheckoutPaymentPhase(null); setCanRetryPaymentPreparation(true); setPaymentError("Payment window closed. Your saved order is still unpaid. Retry securely to resume the same payment attempt, or check My Orders if payment may have completed."); void fetch("/api/payment/razorpay/release", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ orderId: result.orderId, leaseId }) }); } },
       };
       setCheckoutPaymentPhase("redirecting");
       setIsRazorpayOpen(true);

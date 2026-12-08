@@ -26,6 +26,7 @@ export async function GET(request: Request, context: { params: Promise<{ orderId
         gstin: typeof customer.gstin === "string" ? customer.gstin : null,
       },
       createdAt: isoDate(data.createdAt), orderStatus: normalizeOrderStatus(data.orderStatus ?? shipping.status),
+      lifecycleStatus: typeof data.orderStatus === "string" ? data.orderStatus : normalizeOrderStatus(data.orderStatus ?? shipping.status),
       statusHistory: Array.isArray(data.statusHistory) ? data.statusHistory.flatMap((entry) => {
         const event = record(entry);
         if (!event.status) return [];
@@ -33,7 +34,12 @@ export async function GET(request: Request, context: { params: Promise<{ orderId
       }) : [],
       items,
       pricing: { subtotal: Number(pricing.subtotal) || 0, shipping: Number(pricing.shipping) || 0, discount: Number(pricing.discount) || 0, total: Number(pricing.total) || 0 },
-      payment: { method: typeof payment.method === "string" ? payment.method : "", status: typeof payment.status === "string" ? payment.status : "pending" },
+      payment: {
+        method: typeof payment.method === "string" ? payment.method : "",
+        status: typeof payment.status === "string" ? payment.status : "pending",
+        pending: data.paymentPending === true,
+        retryable: payment.method === "razorpay" && payment.status === "failed" && record(data.inventoryReservation).status === "released",
+      },
       address: { addressLine1: typeof address.addressLine1 === "string" ? address.addressLine1 : "", addressLine2: typeof address.addressLine2 === "string" ? address.addressLine2 : "", landmark: typeof address.landmark === "string" ? address.landmark : "", city: typeof address.city === "string" ? address.city : "", state: typeof address.state === "string" ? address.state : "", pincode: typeof address.pincode === "string" ? address.pincode : "", country: typeof address.country === "string" ? address.country : "India" },
       shipping: {
         provider: typeof shipping.provider === "string" ? shipping.provider : null,
