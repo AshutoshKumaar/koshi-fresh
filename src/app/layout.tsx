@@ -45,11 +45,32 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
+  const organizationData = {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "@id": `${siteUrl}/#organization`,
+    name: "Koshi Fresh",
+    url: siteUrl,
+    hasShippingService: {
+      "@type": "ShippingService",
+      "@id": `${siteUrl}/#shipping-policy`,
+      name: "Koshi Fresh shipping",
+      fulfillmentType: "https://schema.org/FulfillmentTypeDelivery",
+      shippingConditions: {
+        "@type": "ShippingConditions",
+        shippingDestination: { "@type": "DefinedRegion", addressCountry: "IN" },
+        orderValue: { "@type": "MonetaryAmount", minValue: 500, currency: "INR" },
+        shippingRate: { "@type": "MonetaryAmount", value: 0, currency: "INR" },
+      },
+    },
+  };
   return (
     <html lang="en">
       <body
         className={`${mooli.variable} antialiased font-sans`}
       >
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationData).replace(/</g, "\\u003c") }} />
         <AuthProvider>
           <ShopProvider>
             <LayoutWrapper footer={<Footer />}>

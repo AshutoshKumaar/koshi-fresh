@@ -16,9 +16,10 @@ import { useShop } from "@/context/shop-context";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
+import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ initialAvailability }: { initialAvailability: Record<string, InventoryAvailability> }) {
   const params = useParams();
   const router = useRouter();
   const slug = params?.slug as string;
@@ -33,7 +34,7 @@ export default function ProductDetailPage() {
 
   const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants[0]?.id ?? "");
   const selectedVariant = product.variants.find((variant) => variant.id === selectedOptionId);
-  const availability = useInventoryAvailability(selectedVariant?.id, product.brand);
+  const availability = useInventoryAvailability(selectedVariant?.id, product.brand, initialAvailability);
   const stockConfirmed = availability === "available";
   const [selectedImage, setSelectedImage] = React.useState(product.images[0]);
   const [quantity, setQuantity] = React.useState(1);
