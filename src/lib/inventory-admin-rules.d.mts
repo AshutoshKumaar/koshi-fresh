@@ -1,0 +1,2 @@
+export function physicalCountResult(input: { physicalQuantity: number; reservedQuantity?: number; previousQuantity?: number | null }): { previousQuantity: number | null; quantity: number; reservedQuantity: number; availableQuantity: number; physicalStockVerified: true };
+export function inventoryAdjustmentResult(input: { quantity: number; reservedQuantity?: number; delta: number }): { previousQuantity: number; quantity: number; reservedQuantity: number; physicalStockVerified: false };

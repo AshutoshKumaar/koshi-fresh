@@ -10,6 +10,7 @@ import { applyCurrentCapturedPaymentInTransaction, applyLegacyCapturedPaymentInT
 import { prepareAdminOrderStatusUpdate } from "../src/lib/admin-order-status.mjs";
 import { leaseExistingRazorpayPaymentInTransaction } from "../src/lib/payment-retry.mjs";
 import { createOrderOnceInTransaction } from "../src/lib/order-create-once.mjs";
+import { evaluateCoupon } from "../src/lib/coupon-rules.mjs";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
 const suite = emulatorHost ? test : test.skip;
@@ -124,6 +125,48 @@ suite("Firestore Emulator deduplicates order creation and reserves stock once", 
   await orderRef.delete();
   await requestRef.delete();
   await stockRef.delete();
+});
+
+suite("Firestore Emulator serializes coupon redemptions at the total limit", async () => {
+  const code = `LIMIT-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const couponRef = db.collection("coupons").doc(code);
+  await couponRef.create({
+    code, active: true, discountType: "fixed", discountValue: 10,
+    minimumCartValue: 0, maximumDiscount: null, totalRedemptionLimit: 1,
+    perCustomerLimit: 1, redemptionCount: 0, firstOrderOnly: false,
+    productSlugs: [], brands: [], skus: [],
+    startsAt: Timestamp.fromMillis(Date.now() - 60_000), expiresAt: Timestamp.fromMillis(Date.now() + 60_000),
+  });
+  const requests = ["customer-a", "customer-b"].map((uid) => {
+    const orderId = `coupon-${randomUUID()}`;
+    const orderRef = db.collection("orders").doc(orderId);
+    const requestRef = db.collection("orderRequests").doc(`coupon-${randomUUID()}`);
+    const customerRef = db.collection("couponRedemptions").doc(`${code}_${uid}`);
+    const usageRef = db.collection("couponUsage").doc(orderId);
+    const ordersQuery = db.collection("orders").where("userId", "==", uid).limit(1);
+    const couponClaim = {
+      code, amount: 10, couponRef, customerRef, usageRef, ordersQuery,
+      evaluate: (stored, priorUses, customerHasPriorOrders) => evaluateCoupon({ ...stored, customerHasPriorOrders }, {
+        subtotal: 100, items: [{ slug: "fixture", brand: "Fixture", sku: "FIXTURE-1", price: 100, quantity: 1 }], priorUses,
+      }),
+    };
+    return { uid, orderId, orderRef, requestRef, customerRef, usageRef, couponClaim };
+  });
+  const create = ({ uid, orderId, orderRef, requestRef, couponClaim }) => db.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
+    requestRef, orderRef, orderId, userId: uid,
+    orderData: { orderId, userId: uid, items: [{ name: "Fixture", price: 100, quantity: 1 }], pricing: { subtotal: 100, discount: 10, total: 90 } },
+    inventoryCollection: inventory, trackedQuantities: new Map(), couponClaim,
+  }));
+  try {
+    const results = await Promise.all(requests.map(create));
+    assert.equal(results.filter((result) => result !== "coupon-invalid").length, 1);
+    assert.equal(results.filter((result) => result === "coupon-invalid").length, 1);
+    assert.equal((await couponRef.get()).get("redemptionCount"), 1);
+    assert.equal((await db.collection("couponUsage").where("code", "==", code).get()).size, 1);
+  } finally {
+    await Promise.all(requests.flatMap(({ orderRef, requestRef, customerRef, usageRef }) => [orderRef.delete(), requestRef.delete(), customerRef.delete(), usageRef.delete()]));
+    await couponRef.delete();
+  }
 });
 
 suite("Firestore Emulator commits a verified reservation exactly once", async () => {

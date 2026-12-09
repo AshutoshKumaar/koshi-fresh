@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import Image from "next/image";
+import { useCatalog } from "@/context/catalog-context";
 
 const SLIDES = [
   {
@@ -50,18 +51,20 @@ const SLIDES = [
 ];
 
 export function Hero() {
+  const { settings } = useCatalog();
   const [currentSlide, setCurrentSlide] = React.useState(0);
+  const slides = settings.homepageBanners.length ? settings.homepageBanners.map((banner, index) => ({ ...banner, id: banner.id || `managed-${index}`, bgImage: banner.image, secondaryCtaText: "Browse Products", secondaryCtaHref: "/shop", studioCardTitle: "Featured Products", studioCardDesc: "See product pack sizes, prices, and availability." })) : SLIDES;
 
   // Smooth auto-slide effect
   React.useEffect(() => {
     if (window.matchMedia("(max-width: 767px), (prefers-reduced-motion: reduce)").matches) return;
     const interval = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % SLIDES.length);
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
     }, 6000);
     return () => clearInterval(interval);
-  }, []);
+  }, [slides.length]);
 
-  const activeSlide = SLIDES[currentSlide];
+  const activeSlide = slides[currentSlide % slides.length];
 
   return (
     <section className="relative w-full overflow-hidden bg-forest-dark text-ivory pt-20 md:pt-24 lg:pt-32 pb-8 md:pb-12 lg:pb-16 transition-colors duration-700 select-none flex items-center min-h-[min(62svh,560px)] md:min-h-[min(70svh,700px)] lg:min-h-[85vh]">

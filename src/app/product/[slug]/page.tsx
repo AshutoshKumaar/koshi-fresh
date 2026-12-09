@@ -1,8 +1,9 @@
 ﻿import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import ProductDetailClient from "./product-detail-client";
-import { PRODUCTS } from "@/data/products";
 import { getAdminDb } from "@/lib/firebase-admin";
+import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { inventoryStatus } from "@/lib/inventory-status.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,9 @@ type RouteProps = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: RouteProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = PRODUCTS.find((entry) => entry.slug === slug);
-  if (!product) return { title: "Product not found | Koshi Fresh", robots: { index: false, follow: false } };
+  const products = await getCatalogProducts();
+  const product = products.find((entry) => entry.slug === slug);
+  if (!product || (!isProductPublished(product) && !product.legacyRedirectSlug)) return { title: "Product not found | Koshi Fresh", robots: { index: false, follow: false } };
   if (product.legacyRedirectSlug) {
     return { alternates: { canonical: new URL(`/product/${product.legacyRedirectSlug}`, siteUrl) } };
   }
@@ -38,22 +40,20 @@ export async function generateMetadata({ params }: RouteProps): Promise<Metadata
 
 export default async function ProductPage({ params }: RouteProps) {
   const { slug } = await params;
-  const product = PRODUCTS.find((entry) => entry.slug === slug);
+  const products = await getCatalogProducts();
+  const product = products.find((entry) => entry.slug === slug);
   if (!product) notFound();
-  if (product.legacyRedirectSlug) redirect(`/product/${product.legacyRedirectSlug}`);
+  if (product.legacyRedirectSlug) permanentRedirect(`/product/${product.legacyRedirectSlug}`);
+  if (!isProductPublished(product)) notFound();
 
-  const pricedVariants = product.variants.filter((variant) => variant.price !== undefined);
+  const pricedVariants = product.variants.filter((variant) => variant.active !== false && variant.inStock && variant.price !== undefined);
   const serverAvailability: Record<string, "available" | "out_of_stock" | "unverified"> = {};
   if (product.catalogStatus !== "review" && product.variants.length) {
     try {
       const db = getAdminDb();
       const snapshots = await Promise.all(product.variants.map((variant) => db.collection("inventory").doc(variant.id).get()));
       snapshots.forEach((snapshot) => {
-        const quantity = snapshot.get("quantity");
-        const reserved = snapshot.get("reservedQuantity") ?? 0;
-        const verificationTime = snapshot.get("physicalStockVerifiedAt");
-        const verified = snapshot.exists && snapshot.get("sku") === snapshot.id && snapshot.get("physicalStockVerified") === true && Boolean(verificationTime && typeof verificationTime.toDate === "function") && Number.isSafeInteger(quantity) && quantity >= 0 && Number.isSafeInteger(reserved) && reserved >= 0;
-        serverAvailability[snapshot.id] = !verified ? "unverified" : Math.max(0, quantity - reserved) > 0 ? "available" : "out_of_stock";
+        serverAvailability[snapshot.id] = inventoryStatus(snapshot.exists ? snapshot.data() : null, snapshot.id).availability;
       });
     } catch {
       product.variants.forEach((variant) => { serverAvailability[variant.id] = "unverified"; });
@@ -77,6 +77,10 @@ export default async function ProductPage({ params }: RouteProps) {
       ...(serverAvailability[variant.id] === "unverified" ? {} : { availability: serverAvailability[variant.id] === "available" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" }),
       itemCondition: "https://schema.org/NewCondition",
       sku: variant.id,
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        hasShippingService: { "@id": `${siteUrl}/#shipping-policy` },
+      },
     },
   }));
   const structuredData = pricedVariants.length > 1 ? {
@@ -98,6 +102,6 @@ export default async function ProductPage({ params }: RouteProps) {
 
   return <>
     {structuredData && product.catalogStatus !== "review" && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}
-    <ProductDetailClient initialAvailability={serverAvailability} />
+    <ProductDetailClient product={product} initialAvailability={serverAvailability} />
   </>;
 }

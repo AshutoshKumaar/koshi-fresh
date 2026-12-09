@@ -3,13 +3,14 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { authenticatedUid, isoDate, OrderAccessError } from "@/lib/order-access";
-import { getDiscount, getShipmentWeightKg, isPaymentMethod, validateCart } from "@/lib/checkout";
+import { getCouponDiscount, getDiscount, getShipmentWeightKg, isPaymentMethod, validateCart } from "@/lib/checkout";
 import { getCourierRates, ShiprocketError } from "@/lib/shiprocket";
 import { normalizeOrderStatus } from "@/lib/order-status";
 import { validateCheckoutField } from "@/lib/checkout-validation";
 import { expiryDate } from "@/lib/razorpay";
 import { createOrderOnceInTransaction } from "@/lib/order-create-once.mjs";
 import { COD_CONFIRMATION_TTL_MS } from "@/lib/order-lifecycle.mjs";
+import { getPublicStoreSettings } from "@/lib/catalog";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,17 @@ function errorResponse(message: string, status = 400) {
 function idempotencyDocId(uid: string, key: string) {
   return createHash("sha256").update(`${uid}:${key}`).digest("hex");
 }
+
+type CouponClaim = {
+  code: string;
+  amount: number;
+  couponRef: FirebaseFirestore.DocumentReference;
+  customerRef: FirebaseFirestore.DocumentReference;
+  usageRef: FirebaseFirestore.DocumentReference;
+  ordersQuery: FirebaseFirestore.Query;
+  coupon: { firstOrderOnly: boolean };
+  evaluate: (stored: Record<string, unknown>, priorUses: number, customerHasPriorOrders: boolean) => { ok: boolean; amount?: number };
+};
 
 function fulfillmentState(value: unknown) {
   if (!value || typeof value !== "object") return "pending";
@@ -103,12 +115,14 @@ export async function POST(request: Request) {
     if (input.couponCode !== undefined && (typeof input.couponCode !== "string" || input.couponCode.length > 24)) return errorResponse("This coupon code is invalid.");
     let items;
     try {
-      items = validateCart(input.cartItems);
+      items = await validateCart(input.cartItems);
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Your cart is invalid.");
     }
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const discount = getDiscount(input.couponCode, subtotal);
+    const discount = typeof input.couponCode === "string" && ["KOSHI15", "FIRST15"].includes(input.couponCode.trim().toUpperCase())
+      ? getDiscount(input.couponCode, subtotal)
+      : await getCouponDiscount(input.couponCode, subtotal, items, decoded.uid);
     if (typeof input.couponCode === "string" && input.couponCode.trim() && !discount.code) return errorResponse("This coupon is not valid.");
     if (!Number.isInteger(input.courierId) || (input.courierId as number) < 1) return errorResponse("Select an available delivery option.");
 
@@ -142,7 +156,9 @@ export async function POST(request: Request) {
       return errorResponse("That delivery option is no longer available. Check rates again.", 409);
     }
 
-    const total = Math.max(0, subtotal - discount.amount + selectedRate.shippingCharge);
+    const settings = await getPublicStoreSettings();
+    const shippingCharge = subtotal - discount.amount > settings.freeShippingThreshold ? 0 : selectedRate.shippingCharge;
+    const total = Math.max(0, subtotal - discount.amount + shippingCharge);
     const orderId = `KF-${Date.now()}-${randomUUID().slice(0, 6)}`;
     const adminDb = getAdminDb();
     const orderRef = adminDb.collection("orders").doc(orderId);
@@ -154,7 +170,7 @@ export async function POST(request: Request) {
       customer: { name, email: decoded.email || "", phone, businessName: businessName || null, gstin: gstin || null },
       items: items.map(({ slug, variantId, name: itemName, weight, price, quantity, image }) => ({ slug, variantId, sku: variantId, name: itemName, weight, price, quantity, image })),
       address: { addressLine1, addressLine2, landmark, city, state, pincode, country: "India" },
-      pricing: { subtotal, shipping: selectedRate.shippingCharge, discount: discount.amount, total },
+      pricing: { subtotal, shipping: shippingCharge, discount: discount.amount, total },
       couponCode: discount.code || null,
       paymentMethod: input.paymentMethod === "cod" ? "COD" : "PREPAID",
       paymentStatus: input.paymentMethod === "cod" ? "COLLECT_ON_DELIVERY" : "PENDING",
@@ -172,7 +188,7 @@ export async function POST(request: Request) {
         provider: null,
         courier: null,
         courierId: null,
-        shippingCharge: selectedRate.shippingCharge,
+        shippingCharge,
         serviceabilityCheckedAt: FieldValue.serverTimestamp(),
         awb: null,
         trackingUrl: null,
@@ -192,10 +208,26 @@ export async function POST(request: Request) {
       bySku.set(item.sku, (bySku.get(item.sku) ?? 0) + item.quantity);
       return bySku;
     }, new Map<string, number>());
+    let couponClaim: CouponClaim | undefined;
+    if (discount.code && !["KOSHI15", "FIRST15"].includes(discount.code)) {
+      const couponRef = adminDb.collection("coupons").doc(discount.code);
+      const customerRef = adminDb.collection("couponRedemptions").doc(`${discount.code}_${decoded.uid}`);
+      const usageRef = adminDb.collection("couponUsage").doc(orderId);
+      const ordersQuery = adminDb.collection("orders").where("userId", "==", decoded.uid).limit(1);
+      const { evaluateCoupon } = await import("@/lib/coupon-rules.mjs");
+      couponClaim = {
+        code: discount.code, amount: discount.amount, couponRef, customerRef, usageRef, ordersQuery,
+        coupon: { firstOrderOnly: false },
+        evaluate: (stored: Record<string, unknown>, priorUses: number, customerHasPriorOrders: boolean) => evaluateCoupon({ ...stored, code: discount.code, startsAt: (stored.startsAt as { toDate?: () => Date })?.toDate?.() ?? stored.startsAt, expiresAt: (stored.expiresAt as { toDate?: () => Date })?.toDate?.() ?? stored.expiresAt, customerHasPriorOrders }, { subtotal, items, priorUses }),
+      };
+      const couponSnapshot = await couponRef.get();
+      couponClaim.coupon.firstOrderOnly = couponSnapshot.get("firstOrderOnly") === true;
+    }
     const claimedOrderId = await adminDb.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
       requestRef: finalRequestRef, orderRef, orderId, userId: decoded.uid, orderData,
-      inventoryCollection: adminDb.collection("inventory"), trackedQuantities,
+      inventoryCollection: adminDb.collection("inventory"), trackedQuantities, couponClaim,
     }));
+    if (claimedOrderId === "coupon-invalid") return errorResponse("This coupon is no longer eligible. Refresh checkout and try again.", 409);
     if (claimedOrderId === "inventory-not-verified") return errorResponse("Stock for one or more products has not been physically verified. Please contact support before ordering.", 409);
     if (claimedOrderId === "insufficient-stock") return errorResponse("One or more product variants no longer have enough inventory. Please review your cart.", 409);
     if (claimedOrderId !== orderId) {
@@ -211,7 +243,7 @@ export async function POST(request: Request) {
       ? { status: "cod_pending_confirmation", message: "Your COD request is received and awaits confirmation. Payment is due on delivery if the order is accepted." }
       : { status: "pending_payment", message: "Your order is saved and awaits verified Razorpay payment." };
     debug("final response returned: 201; order saved");
-    return NextResponse.json({ success: true, orderSaved: true, orderId, createdAt: eventTimestamp.toISOString(), total, shippingCharge: selectedRate.shippingCharge, paymentStatus: input.paymentMethod === "cod" ? "collect_on_delivery" : "pending", paymentMethod: orderData.payment.method, fulfillment, message: fulfillment.message }, { status: 201 });
+    return NextResponse.json({ success: true, orderSaved: true, orderId, createdAt: eventTimestamp.toISOString(), total, shippingCharge, paymentStatus: input.paymentMethod === "cod" ? "collect_on_delivery" : "pending", paymentMethod: orderData.payment.method, fulfillment, message: fulfillment.message }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not place your order. Please try again.";
     const status = message.startsWith("Firebase Admin is not configured") ? 503 : 500;

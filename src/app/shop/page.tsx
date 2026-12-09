@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Container } from "@/components/ui/container";
-import { STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 import { ProductCardGrid } from "@/features/shop/components/product-card-grid";
 import { Sparkles, Filter, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { MAKHANA_BRANDS } from "@/types/shop";
 // import Link from "next/link"; // removed unused import
 
 export default function ShopPage() {
+  const { storefrontProducts } = useCatalog();
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [selectedBrand, setSelectedBrand] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState<string>("");
@@ -22,7 +23,7 @@ export default function ShopPage() {
   ];
   const brands = ["all", ...MAKHANA_BRANDS];
 
-  const filteredProducts = STOREFRONT_PRODUCTS.filter((product) => {
+  const filteredProducts = storefrontProducts.filter((product) => {
     const matchesCategory =
       selectedCategory === "all" || product.category === selectedCategory;
     const matchesBrand = selectedBrand === "all" || product.brand === selectedBrand;
@@ -110,7 +111,7 @@ export default function ShopPage() {
                     : "bg-sand/30 text-charcoal hover:bg-sand/60"
                 }`}
               >
-                {cat.label} ({cat.id === "all" ? STOREFRONT_PRODUCTS.length : STOREFRONT_PRODUCTS.filter((product) => product.category === cat.id).length})
+              {cat.label} ({cat.id === "all" ? storefrontProducts.length : storefrontProducts.filter((product) => product.category === cat.id).length})
               </button>
             ))}
           </div>
@@ -119,14 +120,14 @@ export default function ShopPage() {
             <span className="col-span-2 text-[11px] font-semibold uppercase tracking-wider text-stone sm:mr-1 sm:text-xs">Brand</span>
             {brands.map((brand) => (
               <button key={brand} type="button" onClick={() => setSelectedBrand(brand)} aria-pressed={selectedBrand === brand} className={`min-h-10 min-w-0 rounded-xl px-2 py-2 text-[11px] leading-tight font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest sm:px-3 sm:text-xs ${selectedBrand === brand ? "bg-forest text-white" : "bg-sand/30 text-charcoal hover:bg-sand/60"}`}>
-                {brand === "all" ? `All brands (${STOREFRONT_PRODUCTS.length})` : `${brand} (${STOREFRONT_PRODUCTS.filter((product) => product.brand === brand).length})`}
+              {brand === "all" ? `All brands (${storefrontProducts.length})` : `${brand} (${storefrontProducts.filter((product) => product.brand === brand).length})`}
               </button>
             ))}
           </div>
         </div>
 
         {/* Product Grid */}
-        <p className="mb-4 text-sm text-stone" aria-live="polite">Showing {sortedProducts.length} of {STOREFRONT_PRODUCTS.length} approved products</p>
+        <p className="mb-4 text-sm text-stone" aria-live="polite">Showing {sortedProducts.length} of {storefrontProducts.length} approved products</p>
         {sortedProducts.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 lg:gap-8">
             {sortedProducts.map((product) => (

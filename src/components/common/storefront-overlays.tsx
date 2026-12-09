@@ -5,18 +5,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { Search, ShoppingBag, Heart, Trash2, Minus, Plus, X, ArrowRight } from "lucide-react";
 import { useShop } from "@/context/shop-context";
-import { PRODUCTS, STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "@/components/ui/drawer";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const SEARCHABLE_PRODUCTS = STOREFRONT_PRODUCTS.map((product) => ({
-  product,
-  searchText: `${product.name} ${product.brand} ${product.subtitle} ${product.description}`.toLowerCase(),
-}));
-
 export default function StorefrontOverlays() {
+  const { products, storefrontProducts } = useCatalog();
   const {
     isCartOpen,
     setIsCartOpen,
@@ -31,13 +27,14 @@ export default function StorefrontOverlays() {
     wishlistCount,
     setWishlistCount,
   } = useShop();
+  const searchableProducts = React.useMemo(() => storefrontProducts.map((product) => ({ product, searchText: `${product.name} ${product.brand} ${product.subtitle} ${product.description}`.toLowerCase() })), [storefrontProducts]);
   const [searchQuery, setSearchQuery] = React.useState("");
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
   const searchResults = React.useMemo(
     () => normalizedSearchQuery
-      ? SEARCHABLE_PRODUCTS.filter(({ searchText }) => searchText.includes(normalizedSearchQuery)).slice(0, 6)
+      ? searchableProducts.filter(({ searchText }) => searchText.includes(normalizedSearchQuery)).slice(0, 6)
       : [],
-    [normalizedSearchQuery],
+    [normalizedSearchQuery, searchableProducts],
   );
 
   return (
@@ -131,7 +128,7 @@ export default function StorefrontOverlays() {
           {cartCount > 0 ? (
             <div className="flex-grow overflow-y-auto space-y-3 pr-1 py-2">
               {cartItems.map((item) => {
-                const product = PRODUCTS.find((entry) => entry.slug === item.slug);
+                const product = products.find((entry) => entry.slug === item.slug);
                 const variant = product?.variants.find((entry) => entry.id === item.variantId);
                 if (!product || !variant) return null;
                 return (
@@ -162,7 +159,7 @@ export default function StorefrontOverlays() {
             <div className="border-t border-sand/50 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3 bg-white mt-auto">
               <div className="flex justify-between text-sm font-sans text-charcoal">
                 <span>Subtotal</span>
-                <span className="font-semibold text-obsidian">₹{cartItems.reduce((sum, item) => { const variant = PRODUCTS.find((product) => product.slug === item.slug)?.variants.find((entry) => entry.id === item.variantId); return sum + (variant?.price || 0) * item.quantity; }, 0)}</span>
+                <span className="font-semibold text-obsidian">₹{cartItems.reduce((sum, item) => { const variant = products.find((product) => product.slug === item.slug)?.variants.find((entry) => entry.id === item.variantId); return sum + (variant?.price || 0) * item.quantity; }, 0)}</span>
               </div>
               <div className="flex justify-between text-xs font-sans text-stone"><span>Shipping</span><span className="font-medium">Calculated at checkout</span></div>
             </div>

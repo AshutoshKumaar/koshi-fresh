@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     // Keep optimized remote and local images reusable without making mutable
     // source assets immutable at the CDN layer.
     minimumCacheTTL: 3600,
+    remotePatterns: [{ protocol: "https", hostname: "firebasestorage.googleapis.com", pathname: "/v0/b/**" }],
   },
   turbopack: {
     root: process.cwd(),

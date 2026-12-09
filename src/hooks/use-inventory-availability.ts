@@ -4,8 +4,9 @@ import * as React from "react";
 
 export type InventoryAvailability = "loading" | "available" | "out_of_stock" | "unverified" | "error";
 const TRACKED_BRANDS = new Set(["Koshi Fresh", "Madhur Phool Makhana", "Krishna Phool Makhana", "Madhuban Phool Makhana"]);
+const EMPTY_INITIAL_AVAILABILITY: Record<string, InventoryAvailability> = {};
 
-export function useInventoryAvailability(sku: string | undefined, brand: string | undefined, initialAvailability: Record<string, InventoryAvailability> = {}) {
+export function useInventoryAvailability(sku: string | undefined, brand: string | undefined, initialAvailability: Record<string, InventoryAvailability> = EMPTY_INITIAL_AVAILABILITY) {
   const [current, setCurrent] = React.useState<{ sku: string | undefined; status: InventoryAvailability }>({ sku, status: initialAvailability[sku ?? ""] ?? "loading" });
   const tracked = Boolean(brand && TRACKED_BRANDS.has(brand));
   React.useEffect(() => {

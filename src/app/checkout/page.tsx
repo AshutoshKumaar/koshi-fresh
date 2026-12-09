@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Container } from "@/components/ui/container";
-import { PRODUCTS, STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 import { useShop } from "@/context/shop-context";
 import { useAuth } from "@/context/auth-context";
 import { OrderProgress } from "@/components/account/order-progress";
@@ -75,10 +75,6 @@ function clearOrderIdempotencyKey(key: string) {
     if (window.localStorage.getItem(ORDER_IDEMPOTENCY_STORAGE_KEY) === key) window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
   } catch { /* Storage can be unavailable in privacy-restricted browsers. */ }
 }
-function getVariant(slug: string, variantId: string) {
-  return PRODUCTS.find((product) => product.slug === slug)?.variants.find((variant) => variant.id === variantId);
-}
-
 const CHECKOUT_ADD_ON_SLUGS = ["premium-roasted-makhana", "roasted-salted-cashews", "premium-california-almonds", "premium-raw-makhana"];
 
 type CheckoutPaymentPhase = "verifying" | "preparing" | "connecting" | "redirecting";
@@ -90,6 +86,8 @@ function InlineFieldError({ id, message }: { id: string; message?: string }) {
 export default function CheckoutPage() {
   const { cartItems, clearCart, addToCart, removeFromCart } = useShop();
   const { user, profile, loading: authLoading } = useAuth();
+  const { products, storefrontProducts } = useCatalog();
+  const getVariant = (slug: string, variantId: string) => products.find((product) => product.slug === slug)?.variants.find((variant) => variant.id === variantId);
 
   // Form Fields
   const [name, setName] = React.useState("");
@@ -109,6 +107,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = React.useState<"upi" | "cod" | "card">("upi");
   const [couponCode, setCouponCode] = React.useState("");
   const [appliedCoupon, setAppliedCoupon] = React.useState("");
+  const [appliedCouponDiscount, setAppliedCouponDiscount] = React.useState(0);
   const [couponError, setCouponError] = React.useState("");
   const [isAddOnSkipped, setIsAddOnSkipped] = React.useState(false);
   const [isOrderPlaced, setIsOrderPlaced] = React.useState(false);
@@ -151,7 +150,7 @@ export default function CheckoutPage() {
     const price = getVariant(item.slug, item.variantId)?.price;
     return sum + (price ?? 0) * item.quantity;
   }, 0);
-  const effectiveDiscountAmount = appliedCoupon ? Math.round(subtotal * 0.15) : 0;
+  const effectiveDiscountAmount = appliedCoupon ? Math.min(appliedCouponDiscount, subtotal) : 0;
   const productSavings = cartItems.reduce((sum, item) => {
     const variant = getVariant(item.slug, item.variantId);
     const savingPerItem = variant?.price !== undefined && variant.originalPrice && variant.originalPrice > variant.price
@@ -174,7 +173,7 @@ export default function CheckoutPage() {
     { label: "Redirecting to payment", complete: false, active: checkoutPaymentPhase === "redirecting" },
   ];
   const checkoutAddOn = CHECKOUT_ADD_ON_SLUGS
-    .map((slug) => STOREFRONT_PRODUCTS.find((product) => product.slug === slug))
+    .map((slug) => storefrontProducts.find((product) => product.slug === slug))
     .find((product) => product && !cartItems.some((item) => item.slug === product.slug));
   const checkoutAddOnVariant = checkoutAddOn?.variants.find((variant) => variant.inStock && variant.price !== undefined);
   const checkoutAddOnSaving = checkoutAddOnVariant?.price !== undefined && checkoutAddOnVariant.originalPrice && checkoutAddOnVariant.originalPrice > checkoutAddOnVariant.price
@@ -195,9 +194,10 @@ export default function CheckoutPage() {
     setDeliveryError("");
     const timer = window.setTimeout(async () => {
       try {
+        const token = appliedCoupon && user ? await user.getIdToken() : "";
         const response = await fetch("/api/shipping/rates", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ pincode, paymentMethod, cartItems, couponCode: appliedCoupon }),
         });
         const result = await response.json();
@@ -220,23 +220,30 @@ export default function CheckoutPage() {
       }
     }, 450);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [pincode, paymentMethod, cartItems, appliedCoupon, hasUnpricedItems]);
+  }, [pincode, paymentMethod, cartItems, appliedCoupon, hasUnpricedItems, user]);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (couponCode.trim().toUpperCase() === "KOSHI15" || couponCode.trim().toUpperCase() === "FIRST15") {
-      setAppliedCoupon(couponCode.trim().toUpperCase());
+    if (!user) { setAppliedCoupon(""); setAppliedCouponDiscount(0); setCouponError("Sign in to validate a coupon."); return; }
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/coupons/validate", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ code: couponCode, cartItems }) });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "This coupon is not eligible for this cart.");
+      setAppliedCoupon(result.code);
+      setAppliedCouponDiscount(result.discount);
       setCouponError("");
       toast({
         title: "Coupon Applied!",
-        description: "15% discount has been applied to your order.",
+        description: `₹${result.discount} discount has been applied to this order.`,
       });
-    } else {
+    } catch (cause) {
       setAppliedCoupon("");
-      setCouponError("That coupon code is not valid. Try KOSHI15 or FIRST15.");
+      setAppliedCouponDiscount(0);
+      setCouponError(cause instanceof Error ? cause.message : "This coupon is not eligible for this cart.");
       toast({
         title: "Invalid Code",
-        description: "Try code KOSHI15 for 15% off.",
+        description: "Check the coupon code and its eligibility.",
         variant: "error",
       });
     }
@@ -712,7 +719,7 @@ export default function CheckoutPage() {
 
               <div className="max-h-64 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable] sm:max-h-80 md:max-h-none md:overflow-visible md:pr-0">
                 {cartItems.length ? cartItems.map((item) => {
-                  const product = PRODUCTS.find((entry) => entry.slug === item.slug);
+                  const product = products.find((entry) => entry.slug === item.slug);
                   const variant = getVariant(item.slug, item.variantId);
                   if (!product || !variant) return null;
                   return (
@@ -778,8 +785,8 @@ export default function CheckoutPage() {
                         const value = e.target.value.slice(0, 24);
                         setCouponCode(value);
                         setAppliedCoupon("");
-                        const normalized = value.trim().toUpperCase();
-                        setCouponError(normalized && normalized !== "KOSHI15" && normalized !== "FIRST15" ? "Code not recognized. Try KOSHI15 or FIRST15." : "");
+                        setAppliedCouponDiscount(0);
+                        setCouponError("");
                       }}
                       aria-invalid={Boolean(couponError)}
                       aria-describedby={couponError ? "checkout-coupon-error" : appliedCoupon ? "checkout-coupon-success" : undefined}
@@ -806,7 +813,7 @@ export default function CheckoutPage() {
                 </div>
                 {effectiveDiscountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
-                    <span>Discount (15% OFF)</span>
+                    <span>Discount ({appliedCoupon})</span>
                     <span>-₹{effectiveDiscountAmount}</span>
                   </div>
                 )}

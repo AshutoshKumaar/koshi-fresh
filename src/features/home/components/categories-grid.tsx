@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, Sparkles, ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui/container";
-import { STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 import { MAKHANA_BRANDS } from "@/types/shop";
 
 const CATEGORIES = [
@@ -77,6 +77,7 @@ const FILTERS = [
 ];
 
 export function CategoriesGrid() {
+  const { storefrontProducts } = useCatalog();
   const [activeFilter, setActiveFilter] = React.useState("all");
   const visibleCategories = CATEGORIES.filter((category) => activeFilter === "all" || category.group === activeFilter);
 
@@ -114,10 +115,10 @@ export function CategoriesGrid() {
         <div className="grid grid-cols-1 gap-4 pb-1 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6">
           {visibleCategories.map((category) => {
             const itemCount = category.collection === "all-brands-makhana"
-              ? STOREFRONT_PRODUCTS.filter((product) => product.category === "makhana" && product.slug !== "premium-roasted-makhana" && MAKHANA_BRANDS.includes(product.brand as typeof MAKHANA_BRANDS[number])).length
+              ? storefrontProducts.filter((product) => product.category === "makhana" && product.slug !== "premium-roasted-makhana" && MAKHANA_BRANDS.includes(product.brand as typeof MAKHANA_BRANDS[number])).length
               : category.brand
-              ? STOREFRONT_PRODUCTS.filter((product) => product.brand === category.brand).length
-              : STOREFRONT_PRODUCTS.filter((product) => product.category === category.group).length;
+              ? storefrontProducts.filter((product) => product.brand === category.brand).length
+              : storefrontProducts.filter((product) => product.category === category.group).length;
 
             return (
               <Link

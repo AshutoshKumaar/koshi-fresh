@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Boxes, LogOut, PackageSearch, ShieldCheck } from "lucide-react";
+import { Boxes, LogOut, PackageSearch, ShieldCheck, Tags, Settings } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { StorefrontLoading } from "@/components/common/storefront-loading";
 
@@ -37,6 +37,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           <Link href="/admin/inventory" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/inventory") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/inventory") ? "page" : undefined}>
             <Boxes className="h-5 w-5" /> Inventory counts
           </Link>
+          <Link href="/admin/products" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/products") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/products") ? "page" : undefined}><PackageSearch className="h-5 w-5" /> Products</Link>
+          <Link href="/admin/coupons" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/coupons") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/coupons") ? "page" : undefined}><Tags className="h-5 w-5" /> Coupons</Link>
+          <Link href="/admin/settings" className={`flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold text-forest hover:bg-forest/10 ${pathname.startsWith("/admin/settings") ? "bg-forest/10" : ""}`} aria-current={pathname.startsWith("/admin/settings") ? "page" : undefined}><Settings className="h-5 w-5" /> Store settings</Link>
         </nav>
         <div className="border-t border-sand/60 p-4">
           <button type="button" onClick={() => void handleSignOut()} disabled={signingOut} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-sm font-semibold text-stone hover:bg-sand/40 hover:text-obsidian disabled:opacity-60">

@@ -14,6 +14,10 @@ import { ShopProvider } from "@/context/shop-context";
 import { LayoutWrapper } from "@/components/common/layout-wrapper";
 import { Footer } from "@/components/common/footer";
 import { Toaster } from "@/components/ui/toast";
+import { CatalogProvider } from "@/context/catalog-context";
+import { getCatalogProducts, getPublicStoreSettings, isProductPublished } from "@/lib/catalog";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com"),
@@ -40,12 +44,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
+  const [products, settings] = await Promise.all([getCatalogProducts(), getPublicStoreSettings()]);
+  const publicProducts = products.filter((product) => isProductPublished(product) || Boolean(product.legacyRedirectSlug));
+  const storefrontProducts = products.filter((product) => isProductPublished(product)
+    && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
   const organizationData = {
     "@context": "https://schema.org",
     "@type": "OnlineStore",
@@ -60,7 +68,7 @@ export default function RootLayout({
       shippingConditions: {
         "@type": "ShippingConditions",
         shippingDestination: { "@type": "DefinedRegion", addressCountry: "IN" },
-        orderValue: { "@type": "MonetaryAmount", minValue: 500, currency: "INR" },
+        orderValue: { "@type": "MonetaryAmount", minValue: settings.freeShippingThreshold + 1, currency: "INR" },
         shippingRate: { "@type": "MonetaryAmount", value: 0, currency: "INR" },
       },
     },
@@ -73,10 +81,12 @@ export default function RootLayout({
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationData).replace(/</g, "\\u003c") }} />
         <AuthProvider>
           <ShopProvider>
-            <LayoutWrapper footer={<Footer />}>
-              {children}
-            </LayoutWrapper>
-            <Toaster />
+            <CatalogProvider initialProducts={publicProducts} initialStorefrontProducts={storefrontProducts} initialSettings={settings}>
+              <LayoutWrapper footer={<Footer />}>
+                {children}
+              </LayoutWrapper>
+              <Toaster />
+            </CatalogProvider>
           </ShopProvider>
         </AuthProvider>
       </body>
