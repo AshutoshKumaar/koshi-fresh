@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { Mail, Phone, Send, ShieldCheck, Clock } from "lucide-react";
+import { useCatalog } from "@/context/catalog-context";
 
 export default function ContactPage() {
+  const { settings } = useCatalog();
   const [formData, setFormData] = React.useState({
     name: "",
     email: "",
@@ -21,7 +23,7 @@ export default function ContactPage() {
     e.preventDefault();
     const subject = encodeURIComponent(`${formData.subject} — Koshi Fresh`);
     const body = encodeURIComponent(`Name: ${formData.name}\nEmail: ${formData.email}\nPhone: ${formData.phone || "Not provided"}\n\n${formData.message}`);
-    window.location.href = `mailto:support@koshifresh.com?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:${settings.supportEmail}?subject=${subject}&body=${body}`;
     setIsSubmitted(true);
     toast({ title: "Continue in your email app", description: "Review and send the message there to reach Koshi Fresh support." });
   };
@@ -60,8 +62,8 @@ export default function ContactPage() {
                   </div>
                   <div>
                     <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Email Support</span>
-                    <a href="mailto:support@koshifresh.com" className="text-stone text-sm font-light hover:text-forest transition-colors">
-                      support@koshifresh.com
+                    <a href={`mailto:${settings.supportEmail}`} className="text-stone text-sm font-light hover:text-forest transition-colors">
+                      {settings.supportEmail}
                     </a>
                   </div>
                 </div>

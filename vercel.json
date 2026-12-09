@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "hardening/admin-catalog-migration": false
+    }
+  },
   "crons": [
     {
       "path": "/api/payment/razorpay/expire",

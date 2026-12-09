@@ -5,9 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
 import { ArrowRight, Grid, CheckCircle2 } from "lucide-react";
-import { STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 
 export default function CategoriesPage() {
+  const { storefrontProducts } = useCatalog();
   const categoriesList = [
     {
       id: "makhana",
@@ -73,7 +74,7 @@ export default function CategoriesPage() {
       <Container>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-16">
           {categoriesList.map((cat) => {
-            const itemCount = STOREFRONT_PRODUCTS.filter((product) => product.category === cat.id).length;
+            const itemCount = storefrontProducts.filter((product) => product.category === cat.id).length;
             return (
             <div
               key={cat.id}

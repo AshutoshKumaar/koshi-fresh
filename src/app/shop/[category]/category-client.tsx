@@ -3,13 +3,14 @@
 import * as React from "react";
 import { useParams } from "next/navigation";
 import { Container } from "@/components/ui/container";
-import { KOSHI_FRESH_COLLECTION_SLUGS, STOREFRONT_PRODUCTS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
 import { MAKHANA_BRANDS } from "@/types/shop";
 import { ProductCardGrid } from "@/features/shop/components/product-card-grid";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 export default function CategoryPage() {
+  const { storefrontProducts } = useCatalog();
   const params = useParams();
   const categorySlug = params?.category as string;
 
@@ -36,8 +37,8 @@ export default function CategoryPage() {
   const selectedBrand = brandSlugs[categorySlug];
   const isAllBrandsMakhana = categorySlug === "all-brands-makhana";
 
-  const categoryProducts = STOREFRONT_PRODUCTS.filter((p) => {
-    if (categorySlug === "koshi-fresh") return p.brand === "Koshi Fresh" && KOSHI_FRESH_COLLECTION_SLUGS.includes(p.slug as typeof KOSHI_FRESH_COLLECTION_SLUGS[number]);
+  const categoryProducts = storefrontProducts.filter((p) => {
+    if (categorySlug === "koshi-fresh") return p.brand === "Koshi Fresh" && p.category === "makhana" && !p.gradeReview && p.slug !== "premium-roasted-makhana";
     if (isAllBrandsMakhana) return p.category === "makhana" && p.slug !== "premium-roasted-makhana" && MAKHANA_BRANDS.includes(p.brand as typeof MAKHANA_BRANDS[number]);
     if (selectedBrand) return p.brand === selectedBrand;
     if (categorySlug === "raw-makhana" || categorySlug === "roasted-makhana" || categorySlug === "makhana") {
@@ -53,7 +54,6 @@ export default function CategoryPage() {
   const ungradedProducts = categoryProducts.filter(isUngradedMakhana);
   const koshiRawProducts = categoryProducts.filter((product) => product.category === "makhana");
   const koshiPowderProducts = categoryProducts.filter((product) => product.category === "flour");
-  const koshiInStock = categoryProducts.filter((product) => product.variants.some((variant) => variant.inStock)).length;
   const flourBrandGroups = MAKHANA_BRANDS.map((brand) => ({
     brand,
     products: categoryProducts.filter((product) => product.brand === brand),
@@ -73,7 +73,7 @@ export default function CategoryPage() {
             </h1>
             <p className="text-ivory/80 text-sm sm:text-base font-light leading-relaxed">{isKoshiCollection ? "Explore six Koshi Fresh makhana grades, Makhana Flour and Makhana Powder." : isMadhubanCollection ? "Explore six Madhuban Phool Makhana grades, with four pack sizes planned for each." : isAllBrandsMakhana ? "Explore raw and graded Phool Makhana from Koshi Fresh, Madhur, Krishna and Madhuban. Grades appear only where the catalog confirms them." : isFlourCollection ? "Explore makhana flour and powder listings from Koshi Fresh, Madhur, Krishna and Madhuban. Listings awaiting confirmed product or commercial details are clearly marked for review." : "Products from Renuka Enterprises and its customer-facing brands."}</p>
             {isMadhubanCollection && <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">{categoryProducts.length} grades</span><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">Four pack sizes per grade</span></div>}
-            {isKoshiCollection && <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">{categoryProducts.length} products</span><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">{koshiInStock} in stock</span><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">6 raw grades · flour · powder</span></div>}
+            {isKoshiCollection && <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">{categoryProducts.length} products</span><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">Pack availability shown on each listing</span><span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5">6 raw grades · flour · powder</span></div>}
             {categorySlug === "makhana" && <div className="mt-5 flex flex-wrap gap-2">{[{ label: "Koshi Fresh Makhana", slug: "koshi-fresh" }, { label: "Madhur Phool Makhana", slug: "madhur-phool-makhana" }, { label: "Krishna Phool Makhana", slug: "krishna-phool-makhana" }, { label: "Madhuban Phool Makhana", slug: "madhuban-phool-makhana" }].map((brand) => <Link key={brand.slug} href={`/shop/${brand.slug}`} className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20">{brand.label}</Link>)}</div>}
             {categorySlug === "chocolate" && <div className="mt-5 flex flex-wrap gap-2">{["Mithila Cocoa", "Koshi Choco Bites", "Makhana Crunch", "Renuka Homemade"].map((brand) => <span key={brand} className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white">{brand} · coming soon</span>)}</div>}
           </div>

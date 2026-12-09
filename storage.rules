@@ -1,0 +1,15 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Catalog images are uploaded only through the Admin-authorized server API.
+    // Public download URLs use Firebase download tokens, not client SDK access.
+    match /catalog/{imagePath=**} {
+      allow read, write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

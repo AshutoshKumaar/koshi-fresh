@@ -1,0 +1,1 @@
+export function inventoryStatus(record: Record<string, unknown> | null | undefined, expectedSku: string): { verified: boolean; availability: "available" | "out_of_stock" | "unverified"; availableQuantity: number | null; reason: string };

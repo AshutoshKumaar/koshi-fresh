@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
-import { STOREFRONT_PRODUCTS } from "@/data/products";
+import { getPublicStoreSettings, getStorefrontProducts } from "@/lib/catalog";
 
 // Feature Components
 import { Hero } from "@/features/home/components/hero";
@@ -17,7 +17,10 @@ import { Container } from "@/components/ui/container";
 import { Section } from "@/components/ui/section";
 
 
-export default function HomePage() {
+export default async function HomePage() {
+  const [storefrontProducts, settings] = await Promise.all([getStorefrontProducts(), getPublicStoreSettings()]);
+  const configuredFeatured = storefrontProducts.filter((product) => product.variants.some((variant) => settings.featuredProductSkus.includes(variant.id)));
+  const featuredProducts = settings.featuredProductSkus.length ? configuredFeatured : storefrontProducts;
   return (
     <div className="w-full">
       {/* 1. HERO SECTION */}
@@ -51,7 +54,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-2 gap-3 pb-1 sm:gap-4 md:grid-cols-2 md:gap-5 md:pb-0 lg:grid-cols-4 lg:gap-6">
-            {STOREFRONT_PRODUCTS.map((product) => (
+            {featuredProducts.map((product) => (
               <ProductCardGrid key={product.slug} product={product} compact />
             ))}
           </div>

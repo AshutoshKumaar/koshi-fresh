@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { PRODUCTS } from "@/data/products";
+import { getStorefrontProducts } from "@/lib/catalog";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
 const staticPaths = [
@@ -8,11 +8,11 @@ const staticPaths = [
   "/shop/madhur-phool-makhana", "/shop/krishna-phool-makhana", "/shop/madhuban-phool-makhana",
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const products = await getStorefrontProducts();
   const paths = [
     ...staticPaths,
-    ...PRODUCTS.filter((product) => product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review")
-      .map((product) => `/product/${product.slug}`),
+    ...products.map((product) => `/product/${product.slug}`),
   ];
 
   return paths.map((path) => ({

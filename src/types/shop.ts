@@ -8,6 +8,7 @@ export interface ProductVariant {
   price?: number;
   originalPrice?: number;
   inStock: boolean;
+  active?: boolean;
   /** Catalog stock has not been supplied; do not present this as confirmed out of stock. */
   stockStatus?: "unknown";
 }
@@ -35,6 +36,8 @@ export const MAKHANA_BRANDS = ["Koshi Fresh", "Madhur Phool Makhana", "Krishna P
 
 export interface Product {
   slug: string;
+  /** Admin publication state in the managed Firestore catalog. */
+  published?: boolean;
   /** Hide a legacy listing from product discovery while keeping its IDs valid for existing carts and orders. */
   storefrontVisible?: boolean;
   /** Legacy product routes forward to a consolidated, grade-specific listing. */
@@ -44,6 +47,7 @@ export interface Product {
   /** Listing identity exists, but commercial/product facts still require owner confirmation. */
   catalogStatus?: "review";
   name: string;
+  grade?: string;
   subtitle: string;
   /** Customer-facing product brand; the seller/manufacturer can own several brands. */
   brand: string;
@@ -56,14 +60,16 @@ export interface Product {
   seoKeywords?: string[];
   /** Accessible description for the primary product image. */
   imageAlt?: string;
+  imageAlts?: string[];
   highlights?: string[];
   specifications?: ProductSpecification[];
   allergens?: string[];
   ingredients?: string;
   storageInstructions?: string;
+  shelfLife?: string;
   nutritionFacts?: {
-    per100g: ProductNutritionFacts;
-    per20g: ProductNutritionFacts;
+    per100g?: ProductNutritionFacts;
+    per20g?: ProductNutritionFacts;
   };
   nutritionalInfo: {
     calories: string;

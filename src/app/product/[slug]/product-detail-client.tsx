@@ -5,7 +5,9 @@ import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
-import { KOSHI_FRESH_COLLECTION_SLUGS, MADHUBAN_LEGAL_DETAILS, PRODUCTS, STOREFRONT_PRODUCTS } from "@/data/products";
+import { MADHUBAN_LEGAL_DETAILS } from "@/data/products";
+import { useCatalog } from "@/context/catalog-context";
+import type { Product } from "@/types/shop";
 import { Price } from "@/features/shop/components/price";
 import { Rating } from "@/features/shop/components/rating";
 import { VariantSelector } from "@/features/shop/components/variant-selector";
@@ -19,12 +21,13 @@ import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
-export default function ProductDetailPage({ initialAvailability }: { initialAvailability: Record<string, InventoryAvailability> }) {
+export default function ProductDetailPage({ product: initialProduct, initialAvailability }: { product: Product; initialAvailability: Record<string, InventoryAvailability> }) {
   const params = useParams();
   const router = useRouter();
   const slug = params?.slug as string;
 
-  const product = PRODUCTS.find((p) => p.slug === slug) || PRODUCTS[0];
+  const { products, storefrontProducts } = useCatalog();
+  const product = products.find((entry) => entry.slug === slug) ?? initialProduct;
   const isMadhur = product.brand === "Madhur Phool Makhana";
   const isMadhuban = product.brand === "Madhuban Phool Makhana";
   const isKoshiMakhana = product.brand === "Koshi Fresh" && (product.category === "makhana" || product.category === "flour");
@@ -32,7 +35,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
   const isFlourProduct = product.category === "flour";
   const { addToCart, wishlistCount, setWishlistCount } = useShop();
 
-  const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants[0]?.id ?? "");
+  const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants.find((variant) => variant.active !== false)?.id ?? "");
   const selectedVariant = product.variants.find((variant) => variant.id === selectedOptionId);
   const availability = useInventoryAvailability(selectedVariant?.id, product.brand, initialAvailability);
   const stockConfirmed = availability === "available";
@@ -45,7 +48,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
 
   React.useEffect(() => {
     if (product) {
-      setSelectedOptionId(product.variants[0]?.id ?? "");
+      setSelectedOptionId(product.variants.find((variant) => variant.active !== false)?.id ?? "");
       setSelectedImage(product.images[0]);
       setQuantity(1);
     }
@@ -67,7 +70,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
   }, [product.slug]);
 
   const handleAddToCart = () => {
-    if (!selectedVariant?.inStock || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
+    if (!selectedVariant?.inStock || selectedVariant.active === false || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
     addToCart(product.slug, selectedVariant.id, quantity);
     toast({
       title: "Added to Bag",
@@ -76,7 +79,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
   };
 
   const handleBuyNow = () => {
-    if (!selectedVariant?.inStock || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
+    if (!selectedVariant?.inStock || selectedVariant.active === false || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
     addToCart(product.slug, selectedVariant.id, quantity);
     router.push("/checkout");
   };
@@ -94,14 +97,14 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
   };
 
   const relatedPool = isMadhur || isMadhuban
-    ? STOREFRONT_PRODUCTS.filter((p) => p.brand === product.brand && p.slug !== product.slug && (!isFlourProduct || p.category === "flour"))
+    ? storefrontProducts.filter((p) => p.brand === product.brand && p.slug !== product.slug && (!isFlourProduct || p.category === "flour"))
     : isKoshiMakhana
       ? isFlourProduct
-        ? STOREFRONT_PRODUCTS.filter((p) => p.brand === product.brand && p.category === "flour" && p.slug !== product.slug)
-        : STOREFRONT_PRODUCTS.filter((p) => p.brand === product.brand && KOSHI_FRESH_COLLECTION_SLUGS.includes(p.slug as typeof KOSHI_FRESH_COLLECTION_SLUGS[number]) && p.slug !== product.slug)
+        ? storefrontProducts.filter((p) => p.brand === product.brand && p.category === "flour" && p.slug !== product.slug)
+        : storefrontProducts.filter((p) => p.brand === product.brand && p.category === product.category && p.slug !== product.slug)
       : isKrishnaMakhana
-        ? STOREFRONT_PRODUCTS.filter((p) => p.brand === product.brand && p.category === (isFlourProduct ? "flour" : "makhana") && p.slug !== product.slug)
-        : STOREFRONT_PRODUCTS.filter((p) => p.slug !== product.slug);
+        ? storefrontProducts.filter((p) => p.brand === product.brand && p.category === (isFlourProduct ? "flour" : "makhana") && p.slug !== product.slug)
+        : storefrontProducts.filter((p) => p.slug !== product.slug);
   const relatedProducts = relatedPool.filter((candidate) => candidate.variants.length > 0).slice(0, 3);
 
   return (
@@ -123,7 +126,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
               <div className={`relative ${isMadhur || isMadhuban || isKoshiMakhana || isKrishnaMakhana || isFlourProduct ? "aspect-[3/4]" : "aspect-square"} w-full rounded-2xl bg-sand/20 overflow-hidden border border-sand/50 shadow-premium-sm`}>
                 <Image
                   src={selectedImage}
-                  alt={product.imageAlt ?? `${product.name} ${product.images.indexOf(selectedImage) === 0 ? "main product image" : `gallery image ${product.images.indexOf(selectedImage) + 1}`}`}
+                  alt={product.imageAlts?.[product.images.indexOf(selectedImage)] || (product.images.indexOf(selectedImage) === 0 ? product.imageAlt : undefined) || `${product.name} ${product.images.indexOf(selectedImage) === 0 ? "main product image" : `gallery image ${product.images.indexOf(selectedImage) + 1}`}`}
                   fill
                   sizes="(max-width: 1023px) 100vw, 50vw"
                   className={isMadhur || isMadhuban || isKoshiMakhana || isKrishnaMakhana || isFlourProduct ? "object-contain p-3" : "object-contain p-3 md:object-cover md:p-0"}
@@ -143,7 +146,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
 
               {product.images.length > 1 && <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Product images">
                 {product.images.map((image, index) => <button key={image} type="button" onClick={() => setSelectedImage(image)} aria-label={`Show product image ${index + 1}`} aria-pressed={selectedImage === image} className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border bg-white ${selectedImage === image ? "border-forest ring-2 ring-forest/20" : "border-sand"}`}>
-                  <Image src={image} alt={`${product.name} image ${index + 1}`} fill sizes="64px" className="object-contain p-1" />
+                  <Image src={image} alt={product.imageAlts?.[index] || `${product.name} image ${index + 1}`} fill sizes="64px" className="object-contain p-1" />
                 </button>)}
               </div>}
 
@@ -178,7 +181,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
               </p>
 
               <div ref={purchaseControlsRef} className="space-y-3">
-                <VariantSelector variants={product.variants} selectedVariantId={selectedOptionId} onChange={setSelectedOptionId} showPrices />
+                <VariantSelector variants={product.variants.filter((variant) => variant.active !== false)} selectedVariantId={selectedOptionId} onChange={setSelectedOptionId} showPrices />
                 {product.catalogStatus === "review" && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Pack sizes, SKU, pricing and inventory are awaiting confirmation. This listing cannot be purchased yet.</p>}
                 <div className="flex items-center gap-3">
                   <div className="w-32 min-h-11 shrink-0"><QuantitySelector quantity={quantity} onChange={setQuantity} /></div>
@@ -187,10 +190,10 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button onClick={handleAddToCart} disabled={!stockConfirmed || !selectedVariant?.inStock || (isFlourProduct && selectedVariant.price === undefined)} variant="outline" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl border-forest text-forest hover:bg-forest/5 cursor-pointer">
+                  <Button onClick={handleAddToCart} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} variant="outline" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl border-forest text-forest hover:bg-forest/5 cursor-pointer">
                     {product.catalogStatus === "review" ? "Details Under Review" : isFlourProduct && selectedVariant?.price === undefined ? "Price Details Needed" : availability === "available" ? "Add to Shopping Bag" : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}
                   </Button>
-                  <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || (isFlourProduct && selectedVariant.price === undefined)} variant="primary" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl bg-forest hover:bg-forest-light text-white shadow-premium-md cursor-pointer">
+                  <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} variant="primary" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl bg-forest hover:bg-forest-light text-white shadow-premium-md cursor-pointer">
                     {product.catalogStatus === "review" ? "Review Pending" : isFlourProduct && selectedVariant?.price === undefined ? "Price Unavailable" : selectedVariant?.stockStatus === "unknown" ? "Unavailable" : "Buy Now"}
                   </Button>
                 </div>
@@ -229,7 +232,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
                     ["Energy", "energy"], ["Protein", "protein"], ["Carbohydrate", "carbohydrate"], ["Total Sugar", "totalSugar"],
                     ["Added Sugar", "addedSugar"], ["Dietary Fibre", "dietaryFibre"], ["Total Fat", "totalFat"], ["Saturated Fat", "saturatedFat"],
                     ["Trans Fat", "transFat"], ["Cholesterol", "cholesterol"], ["Sodium", "sodium"],
-                  ] as const).map(([label, field]) => <tr key={field}><th scope="row" className="px-4 py-2 font-medium text-obsidian">{label}</th><td className="px-4 py-2 text-stone">{product.nutritionFacts?.per100g[field]}</td><td className="px-4 py-2 text-stone">{product.nutritionFacts?.per20g[field]}</td></tr>)}</tbody>
+                  ] as const).map(([label, field]) => <tr key={field}><th scope="row" className="px-4 py-2 font-medium text-obsidian">{label}</th><td className="px-4 py-2 text-stone">{product.nutritionFacts?.per100g?.[field]}</td><td className="px-4 py-2 text-stone">{product.nutritionFacts?.per20g?.[field]}</td></tr>)}</tbody>
                 </table>
               </div>
             </section>
@@ -311,7 +314,7 @@ export default function ProductDetailPage({ initialAvailability }: { initialAvai
               <p className="text-[10px] text-stone">{selectedVariant?.weight ?? ""}</p>
               <p className="font-serif text-sm font-bold text-forest">{selectedVariant?.price !== undefined ? `₹${selectedVariant.price}` : "Price unavailable"}</p>
             </div>
-              <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || (isFlourProduct && selectedVariant.price === undefined)} className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white">{product.catalogStatus === "review" ? "Review Pending" : isFlourProduct && selectedVariant?.price === undefined ? "Price Unavailable" : availability === "available" ? "Buy Now" : "Stock Unconfirmed"}</Button>
+              <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white">{product.catalogStatus === "review" ? "Review Pending" : isFlourProduct && selectedVariant?.price === undefined ? "Price Unavailable" : availability === "available" ? "Buy Now" : "Stock Unconfirmed"}</Button>
           </div>
 </div>
       </div>}
