@@ -51,9 +51,10 @@ export default function AdminOrdersPage() {
   const filteredOrders = React.useMemo(() => orders.filter((order) => {
     if (status === "pending_shipment" && order.shipping.trackingId) return false;
     if (status !== "all" && status !== "pending_shipment" && order.lifecycleStatus !== status && order.orderStatus !== status) return false;
-    const paymentMethod = order.payment.method === "cod" || order.payment.method === "COD"
+    const rawPaymentMethod = (order.payment.method ?? "").toLowerCase();
+    const paymentMethod = rawPaymentMethod === "cod"
       ? "cod"
-      : ["upi", "card", "PREPAID", "razorpay"].includes(order.payment.method) ? "prepaid" : null;
+      : ["upi", "card", "prepaid", "razorpay"].includes(rawPaymentMethod) ? "prepaid" : null;
     if (method !== "all" && paymentMethod !== method) return false;
     const normalizedQuery = query.trim().toLowerCase();
     if (!normalizedQuery) return true;
