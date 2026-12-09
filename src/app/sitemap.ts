@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { unstable_cache } from "next/cache";
 import { getStorefrontProducts } from "@/lib/catalog";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
@@ -8,11 +9,25 @@ const staticPaths = [
   "/shop/madhur-phool-makhana", "/shop/krishna-phool-makhana", "/shop/madhuban-phool-makhana",
 ];
 
+// Never query live Firestore while Vercel is statically prerendering the sitemap.
+// The product catalog can be managed in Firestore after a separately approved migration,
+// so resolve the product slugs at request time and share the result between crawls.
+export const dynamic = "force-dynamic";
+
+const getCachedStorefrontProductSlugs = unstable_cache(
+  async () => {
+    const products = await getStorefrontProducts();
+    return products.map((product) => product.slug);
+  },
+  ["koshi-fresh-sitemap-product-slugs-v1"],
+  { revalidate: 3600 },
+);
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = await getStorefrontProducts();
+  const productSlugs = await getCachedStorefrontProductSlugs();
   const paths = [
     ...staticPaths,
-    ...products.map((product) => `/product/${product.slug}`),
+    ...productSlugs.map((slug) => `/product/${slug}`),
   ];
 
   return paths.map((path) => ({
