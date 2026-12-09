@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { DEFAULT_STORE_SETTINGS, type HomepageBanner, type PublicStoreSettings } from "@/lib/store-settings";
-import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { getCatalogProducts, isProductPublished, revalidateStoreSettingsCache } from "@/lib/catalog";
 import { assertCatalogImagesAvailable } from "@/lib/catalog-image-locks";
 
 export const runtime = "nodejs";
@@ -68,6 +68,7 @@ export async function PUT(request: Request) {
       transaction.set(ref, { ...settings, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid });
       transaction.create(auditRef, { entity: "store_settings", action: "update", actorUid: admin.uid, before, after: settings, occurredAt: FieldValue.serverTimestamp() });
     });
+    revalidateStoreSettingsCache();
     return NextResponse.json({ success: true, settings, message: "Store settings saved." });
   } catch (error) {
     const status = error instanceof AdminAccessError ? error.status : 400;
