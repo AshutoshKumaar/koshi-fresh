@@ -15,7 +15,8 @@ import { LayoutWrapper } from "@/components/common/layout-wrapper";
 import { Footer } from "@/components/common/footer";
 import { Toaster } from "@/components/ui/toast";
 import { CatalogProvider } from "@/context/catalog-context";
-import { getCatalogProducts, getPublicStoreSettings, isProductPublished } from "@/lib/catalog";
+import { APPROVED_STOREFRONT_SLUGS, PRODUCTS } from "@/data/products";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/store-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -44,15 +45,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
-  const [products, settings] = await Promise.all([getCatalogProducts(), getPublicStoreSettings()]);
-  const publicProducts = products.filter((product) => isProductPublished(product) || Boolean(product.legacyRedirectSlug));
-  const storefrontProducts = products.filter((product) => isProductPublished(product)
+  // Keep the global shell independent from Firestore. Public data is hydrated
+  // through the cached catalog endpoint after render; Admin login must still load
+  // when Firestore is throttling or unavailable.
+  const products = PRODUCTS.map((product) => ({
+    ...product,
+    published: APPROVED_STOREFRONT_SLUGS.has(product.slug),
+  }));
+  const settings = DEFAULT_STORE_SETTINGS;
+  const publicProducts = products.filter((product) => product.published || Boolean(product.legacyRedirectSlug));
+  const storefrontProducts = products.filter((product) => product.published
     && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
   const organizationData = {
     "@context": "https://schema.org",
@@ -75,9 +83,7 @@ export default async function RootLayout({
   };
   return (
     <html lang="en">
-      <body
-        className={`${mooli.variable} antialiased font-sans`}
-      >
+      <body className={`${mooli.variable} antialiased font-sans`}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationData).replace(/</g, "\\u003c") }} />
         <AuthProvider>
           <ShopProvider>
