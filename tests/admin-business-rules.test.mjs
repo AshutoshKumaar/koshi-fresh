@@ -4,6 +4,7 @@ import { evaluateCoupon } from "../src/lib/coupon-rules.mjs";
 import { inventoryStatus } from "../src/lib/inventory-status.mjs";
 import { inventoryAdjustmentResult, physicalCountResult } from "../src/lib/inventory-admin-rules.mjs";
 import { validateProductVariantSet } from "../src/lib/product-admin-rules.mjs";
+import { productStructuredData } from "../src/lib/product-jsonld.mjs";
 
 const now = new Date("2026-12-09T00:00:00.000Z");
 const coupon = (overrides = {}) => ({
@@ -71,4 +72,29 @@ test("products require an image and a priced active variant before publishing", 
   assert.throws(() => validateProductVariantSet({ images: [], variants: [{ id: "SKU-1", price: 100, originalPrice: 120 }], published: true }), /at least one image/);
   assert.throws(() => validateProductVariantSet({ images: ["/p.webp"], variants: [{ id: "SKU-1", price: 100, originalPrice: 120 }, { id: "SKU-1", price: 100, originalPrice: 120 }], published: false }), /unique/);
   assert.throws(() => validateProductVariantSet({ images: ["/p.webp"], variants: [{ id: "SKU-1", active: false, price: 100, originalPrice: 120 }], published: true }), /active, priced variant/);
+});
+
+test("four brand templates render exact-size ProductGroup offers with matching stock states", () => {
+  for (const brand of ["Koshi Fresh", "Madhur Phool Makhana", "Krishna Phool Makhana", "Madhuban Phool Makhana"]) {
+    const variants = ["250 g", "500 g", "750 g", "1 kg"].map((weight, index) => ({
+      id: `${brand.split(" ")[0].toUpperCase()}-TEST-${index + 1}`, weight, weightGrams: [250, 500, 750, 1000][index],
+      price: [120, 220, 310, 400][index], originalPrice: [140, 250, 350, 450][index], inStock: true,
+    }));
+    const availability = { [variants[0].id]: "available", [variants[1].id]: "out_of_stock", [variants[2].id]: "unverified", [variants[3].id]: "unverified" };
+    const data = productStructuredData({ slug: "test-product", name: `${brand} Test`, brand, description: "Test copy", images: ["/test.webp"], variants }, availability, "https://www.koshifresh.com");
+    assert.equal(data["@type"], "ProductGroup");
+    assert.equal(data.variesBy, "https://schema.org/size");
+    assert.deepEqual(data.hasVariant.map((variant) => variant.sku), variants.map((variant) => variant.id));
+    data.hasVariant.forEach((variant, index) => {
+      assert.equal(variant.size, variants[index].weight);
+      assert.equal(variant.url, "https://www.koshifresh.com/product/test-product");
+      assert.equal(variant.offers.sku, variants[index].id);
+      assert.equal(variant.offers.priceCurrency, "INR");
+      assert.equal(variant.offers.price, variants[index].price);
+      assert.equal(variant.offers.availability, index === 0 ? "https://schema.org/InStock" : index === 1 ? "https://schema.org/OutOfStock" : undefined);
+      assert.deepEqual(variant.offers.shippingDetails.hasShippingService, { "@id": "https://www.koshifresh.com/#shipping-policy" });
+      assert.equal("aggregateRating" in variant, false);
+      assert.equal("review" in variant, false);
+    });
+  }
 });

@@ -4,6 +4,7 @@ import ProductDetailClient from "./product-detail-client";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
 import { inventoryStatus } from "@/lib/inventory-status.mjs";
+import { productStructuredData } from "@/lib/product-jsonld.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,6 @@ export default async function ProductPage({ params }: RouteProps) {
   if (product.legacyRedirectSlug) permanentRedirect(`/product/${product.legacyRedirectSlug}`);
   if (!isProductPublished(product)) notFound();
 
-  const pricedVariants = product.variants.filter((variant) => variant.active !== false && variant.inStock && variant.price !== undefined);
   const serverAvailability: Record<string, "available" | "out_of_stock" | "unverified"> = {};
   if (product.catalogStatus !== "review" && product.variants.length) {
     try {
@@ -59,46 +59,7 @@ export default async function ProductPage({ params }: RouteProps) {
       product.variants.forEach((variant) => { serverAvailability[variant.id] = "unverified"; });
     }
   }
-  const canonicalUrl = new URL(`/product/${product.slug}`, siteUrl).toString();
-  const variantProducts = pricedVariants.map((variant) => ({
-    "@type": "Product",
-    name: `${product.name} - ${variant.weight}`,
-    description: `${product.description} Pack size: ${variant.weight}.`,
-    sku: variant.id,
-    brand: { "@type": "Brand", name: product.brand },
-    image: product.images.map((image) => new URL(image, siteUrl).toString()),
-    url: canonicalUrl,
-    size: variant.weight,
-    offers: {
-      "@type": "Offer",
-      url: canonicalUrl,
-      priceCurrency: "INR",
-      price: variant.price,
-      ...(serverAvailability[variant.id] === "unverified" ? {} : { availability: serverAvailability[variant.id] === "available" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" }),
-      itemCondition: "https://schema.org/NewCondition",
-      sku: variant.id,
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        hasShippingService: { "@id": `${siteUrl}/#shipping-policy` },
-      },
-    },
-  }));
-  const structuredData = pricedVariants.length > 1 ? {
-    "@context": "https://schema.org",
-    "@type": "ProductGroup",
-    name: product.name,
-    description: product.description,
-    ...(product.seoKeywords?.length ? { keywords: product.seoKeywords.join(", ") } : {}),
-    brand: { "@type": "Brand", name: product.brand },
-    image: product.images.map((image) => new URL(image, siteUrl).toString()),
-    ...(product.specifications?.length ? { additionalProperty: product.specifications.map(({ label, value }) => ({ "@type": "PropertyValue", name: label, value })) } : {}),
-    productGroupID: product.slug,
-    variesBy: "https://schema.org/size",
-    hasVariant: variantProducts,
-  } : pricedVariants.length === 1 ? {
-    "@context": "https://schema.org",
-    ...variantProducts[0],
-  } : null;
+  const structuredData = productStructuredData(product, serverAvailability, siteUrl);
 
   return <>
     {structuredData && product.catalogStatus !== "review" && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}
