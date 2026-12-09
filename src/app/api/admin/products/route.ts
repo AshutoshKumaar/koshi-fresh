@@ -4,6 +4,7 @@ import { getCatalogSnapshot, requireManagedCatalog } from "@/lib/catalog";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import type { Product, ProductNutritionFacts, ProductVariant } from "@/types/shop";
 import { validateProductVariantSet } from "@/lib/product-admin-rules.mjs";
+import { assertCatalogImagesAvailable } from "@/lib/catalog-image-locks";
 
 export const runtime = "nodejs";
 const CATEGORIES = new Set(["makhana", "flour", "chocolate", "dry-fruits", "nuts", "seeds", "snacks", "superfoods", "spices", "gifts"]);
@@ -123,6 +124,7 @@ async function saveProduct(request: Request, method: "create" | "update") {
   const skuById = new Map(skuRefs.map((ref) => [ref.id, ref]));
   const auditRef = db.collection("adminAuditLogs").doc();
   await db.runTransaction(async (transaction) => {
+    await assertCatalogImagesAvailable(transaction, db, product.images);
     const [previousInTransaction, nextInTransaction, ...skuSnapshots] = await Promise.all([transaction.get(previousRef), transaction.get(nextRef), ...skuRefs.map((ref) => transaction.get(ref))]);
     if (method === "update" && !previousInTransaction.exists) throw new Error("The product no longer exists. Refresh the product list.");
     if (product.slug !== previousSlug && nextInTransaction.exists) throw new Error("That product slug already exists.");

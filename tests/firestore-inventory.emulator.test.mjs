@@ -11,6 +11,7 @@ import { prepareAdminOrderStatusUpdate } from "../src/lib/admin-order-status.mjs
 import { leaseExistingRazorpayPaymentInTransaction } from "../src/lib/payment-retry.mjs";
 import { createOrderOnceInTransaction } from "../src/lib/order-create-once.mjs";
 import { evaluateCoupon } from "../src/lib/coupon-rules.mjs";
+import { LEGACY_COUPON_DEFAULTS, legacyDiscountAmount } from "../src/lib/legacy-coupon-rules.mjs";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
 const suite = emulatorHost ? test : test.skip;
@@ -27,6 +28,66 @@ suite("Firestore Emulator serializes concurrent last-unit reservations", async (
   assert.equal(results.filter((result) => result.ok).length, 1);
   assert.equal((await ref.get()).get("reservedQuantity"), 1);
   await ref.delete();
+});
+
+suite("Firestore Emulator serializes Admin image references against delete locks", async () => {
+  const id = randomUUID();
+  const lockRef = db.collection("catalogImageLocks").doc(`catalog__${id}.webp`);
+  const imageRef = db.collection("catalogProducts").doc(`image-lock-${id}`);
+  const referenceWrite = db.runTransaction(async (transaction) => {
+    const lock = await transaction.get(lockRef);
+    if (["deleting", "deleted"].includes(lock.get("state"))) throw new Error("Image is locked.");
+    transaction.set(imageRef, { images: [`https://firebasestorage.googleapis.com/v0/b/test/o/catalog%2F${id}.webp`] });
+  });
+  const reserveDeletion = db.runTransaction(async (transaction) => {
+    await transaction.get(lockRef);
+    transaction.set(lockRef, { state: "deleting" });
+  });
+  const results = await Promise.allSettled([referenceWrite, reserveDeletion]);
+  assert.ok(results.some((result) => result.status === "fulfilled"));
+  const [image, lock] = await Promise.all([imageRef.get(), lockRef.get()]);
+  if (image.exists) {
+    // Mirrors the required second reference scan after taking the deletion lock.
+    assert.equal((await db.collection("catalogProducts").where("images", "array-contains", `https://firebasestorage.googleapis.com/v0/b/test/o/catalog%2F${id}.webp`).get()).empty, false);
+    await lockRef.set({ state: "ready" });
+  } else {
+    assert.equal(lock.get("state"), "deleting");
+  }
+  await lockRef.delete();
+  await imageRef.delete().catch(() => undefined);
+});
+
+suite("Firestore Emulator revalidates legacy coupon state at order creation without counting usage", async () => {
+  const code = "KOSHI15";
+  const defaults = LEGACY_COUPON_DEFAULTS[code];
+  const couponRef = db.collection("legacyPromotions").doc(code);
+  const orderId = `legacy-promo-${randomUUID()}`;
+  const claim = (amount) => ({ kind: "legacy", code, amount, couponRef, defaults, evaluate: (stored) => {
+    const calculated = legacyDiscountAmount({ ...defaults, ...stored, code }, 500);
+    return calculated > 0 ? { ok: true, amount: calculated } : { ok: false, amount: 0 };
+  } });
+  const requestRef = db.collection("orderRequests").doc(`legacy-${randomUUID()}`);
+  const orderRef = db.collection("orders").doc(orderId);
+  const result = await db.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
+    requestRef, orderRef, orderId, userId: "fixture-user", orderData: { pricing: { subtotal: 500, discount: 75 } },
+    inventoryCollection: inventory, trackedQuantities: new Map(), couponClaim: claim(75),
+  }));
+  assert.equal(result, orderId);
+  assert.equal((await orderRef.get()).get("pricing.discount"), 75);
+  assert.equal((await couponRef.get()).exists, false);
+  await couponRef.set({ ...defaults, active: false });
+  const rejectedOrderId = `legacy-promo-rejected-${randomUUID()}`;
+  const rejectedOrderRef = db.collection("orders").doc(rejectedOrderId);
+  const rejectedRequestRef = db.collection("orderRequests").doc(`legacy-${randomUUID()}`);
+  const rejected = await db.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
+    requestRef: rejectedRequestRef, orderRef: rejectedOrderRef, orderId: rejectedOrderId,
+    userId: "fixture-user", orderData: { pricing: { subtotal: 500, discount: 75 } }, inventoryCollection: inventory,
+    trackedQuantities: new Map(), couponClaim: claim(75),
+  }));
+  assert.equal(rejected, "coupon-invalid");
+  assert.equal((await rejectedOrderRef.get()).exists, false);
+  assert.equal((await couponRef.get()).get("redemptionCount"), undefined);
+  await Promise.all([orderRef.delete(), requestRef.delete(), rejectedRequestRef.delete(), couponRef.delete()]);
 });
 
 suite("Firestore Emulator atomically applies prepaid and COD admin approvals", async () => {

@@ -23,14 +23,16 @@ function idempotencyDocId(uid: string, key: string) {
 }
 
 type CouponClaim = {
+  kind?: "managed" | "legacy";
   code: string;
   amount: number;
   couponRef: FirebaseFirestore.DocumentReference;
-  customerRef: FirebaseFirestore.DocumentReference;
-  usageRef: FirebaseFirestore.DocumentReference;
-  ordersQuery: FirebaseFirestore.Query;
+  customerRef?: FirebaseFirestore.DocumentReference;
+  usageRef?: FirebaseFirestore.DocumentReference;
+  ordersQuery?: FirebaseFirestore.Query;
+  defaults?: Record<string, unknown>;
   coupon: { firstOrderOnly: boolean };
-  evaluate: (stored: Record<string, unknown>, priorUses: number, customerHasPriorOrders: boolean) => { ok: boolean; amount?: number };
+  evaluate: (stored: Record<string, unknown>, priorUses?: number, customerHasPriorOrders?: boolean) => { ok: boolean; amount?: number };
 };
 
 function fulfillmentState(value: unknown) {
@@ -121,7 +123,7 @@ export async function POST(request: Request) {
     }
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const discount = typeof input.couponCode === "string" && ["KOSHI15", "FIRST15"].includes(input.couponCode.trim().toUpperCase())
-      ? getDiscount(input.couponCode, subtotal)
+      ? await getDiscount(input.couponCode, subtotal)
       : await getCouponDiscount(input.couponCode, subtotal, items, decoded.uid);
     if (typeof input.couponCode === "string" && input.couponCode.trim() && !discount.code) return errorResponse("This coupon is not valid.");
     if (!Number.isInteger(input.courierId) || (input.courierId as number) < 1) return errorResponse("Select an available delivery option.");
@@ -209,19 +211,35 @@ export async function POST(request: Request) {
       return bySku;
     }, new Map<string, number>());
     let couponClaim: CouponClaim | undefined;
+    if (discount.code && ["KOSHI15", "FIRST15"].includes(discount.code)) {
+      const { LEGACY_COUPON_DEFAULTS, legacyDiscountAmount } = await import("@/lib/legacy-coupon-rules.mjs");
+      const defaults = LEGACY_COUPON_DEFAULTS[discount.code as keyof typeof LEGACY_COUPON_DEFAULTS];
+      couponClaim = {
+        kind: "legacy", code: discount.code, amount: discount.amount,
+        couponRef: adminDb.collection("legacyPromotions").doc(discount.code), defaults,
+        coupon: { firstOrderOnly: false },
+        evaluate: (stored: Record<string, unknown>) => {
+          const promotion = { ...defaults, ...stored, code: discount.code };
+          const amount = legacyDiscountAmount(promotion, subtotal);
+          return amount > 0 ? { ok: true, amount } : { ok: false, amount: 0 };
+        },
+      };
+    }
     if (discount.code && !["KOSHI15", "FIRST15"].includes(discount.code)) {
       const couponRef = adminDb.collection("coupons").doc(discount.code);
       const customerRef = adminDb.collection("couponRedemptions").doc(`${discount.code}_${decoded.uid}`);
       const usageRef = adminDb.collection("couponUsage").doc(orderId);
       const ordersQuery = adminDb.collection("orders").where("userId", "==", decoded.uid).limit(1);
       const { evaluateCoupon } = await import("@/lib/coupon-rules.mjs");
-      couponClaim = {
+      const claim: CouponClaim = {
+        kind: "managed",
         code: discount.code, amount: discount.amount, couponRef, customerRef, usageRef, ordersQuery,
         coupon: { firstOrderOnly: false },
-        evaluate: (stored: Record<string, unknown>, priorUses: number, customerHasPriorOrders: boolean) => evaluateCoupon({ ...stored, code: discount.code, startsAt: (stored.startsAt as { toDate?: () => Date })?.toDate?.() ?? stored.startsAt, expiresAt: (stored.expiresAt as { toDate?: () => Date })?.toDate?.() ?? stored.expiresAt, customerHasPriorOrders }, { subtotal, items, priorUses }),
+        evaluate: (stored: Record<string, unknown>, priorUses = 0, customerHasPriorOrders = false) => evaluateCoupon({ ...stored, code: discount.code, startsAt: (stored.startsAt as { toDate?: () => Date })?.toDate?.() ?? stored.startsAt, expiresAt: (stored.expiresAt as { toDate?: () => Date })?.toDate?.() ?? stored.expiresAt, customerHasPriorOrders }, { subtotal, items, priorUses }),
       };
+      couponClaim = claim;
       const couponSnapshot = await couponRef.get();
-      couponClaim.coupon.firstOrderOnly = couponSnapshot.get("firstOrderOnly") === true;
+      claim.coupon.firstOrderOnly = couponSnapshot.get("firstOrderOnly") === true;
     }
     const claimedOrderId = await adminDb.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
       requestRef: finalRequestRef, orderRef, orderId, userId: decoded.uid, orderData,

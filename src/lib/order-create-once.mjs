@@ -13,19 +13,25 @@ export async function createOrderOnceInTransaction(transaction, {
   let priorOrdersSnapshot = null;
   if (couponClaim) {
     couponSnapshot = await transaction.get(couponClaim.couponRef);
-    customerCouponSnapshot = await transaction.get(couponClaim.customerRef);
-    priorOrdersSnapshot = await transaction.get(couponClaim.ordersQuery);
-    if (!couponSnapshot.exists) return "coupon-invalid";
-    const stored = couponSnapshot.data() ?? {};
-    const customerHasPriorOrders = !priorOrdersSnapshot.empty;
-    const evaluation = couponClaim.evaluate(stored, customerCouponSnapshot.get("count") ?? 0, customerHasPriorOrders);
-    if (!evaluation.ok || evaluation.amount !== couponClaim.amount) return "coupon-invalid";
+    if (couponClaim.kind === "legacy") {
+      const stored = couponSnapshot.exists ? couponSnapshot.data() ?? {} : couponClaim.defaults;
+      const evaluation = couponClaim.evaluate(stored);
+      if (!evaluation.ok || evaluation.amount !== couponClaim.amount) return "coupon-invalid";
+    } else {
+      customerCouponSnapshot = await transaction.get(couponClaim.customerRef);
+      priorOrdersSnapshot = await transaction.get(couponClaim.ordersQuery);
+      if (!couponSnapshot.exists) return "coupon-invalid";
+      const stored = couponSnapshot.data() ?? {};
+      const customerHasPriorOrders = !priorOrdersSnapshot.empty;
+      const evaluation = couponClaim.evaluate(stored, customerCouponSnapshot.get("count") ?? 0, customerHasPriorOrders);
+      if (!evaluation.ok || evaluation.amount !== couponClaim.amount) return "coupon-invalid";
+    }
   }
 
   const reservation = await reserveInventoryInTransaction(transaction, inventoryCollection, trackedQuantities, FieldValue.serverTimestamp());
   if (!reservation.ok) return reservation.reason === "insufficient" ? "insufficient-stock" : "inventory-not-verified";
 
-  if (couponClaim && couponSnapshot && customerCouponSnapshot) {
+  if (couponClaim && couponClaim.kind !== "legacy" && couponSnapshot && customerCouponSnapshot) {
     const currentCount = couponSnapshot.get("redemptionCount") ?? 0;
     const customerCount = customerCouponSnapshot.get("count") ?? 0;
     transaction.update(couponClaim.couponRef, { redemptionCount: currentCount + 1, updatedAt: FieldValue.serverTimestamp() });

@@ -4,6 +4,7 @@ import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { DEFAULT_STORE_SETTINGS, type HomepageBanner, type PublicStoreSettings } from "@/lib/store-settings";
 import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { assertCatalogImagesAvailable } from "@/lib/catalog-image-locks";
 
 export const runtime = "nodejs";
 function clean(value: unknown, max: number, label: string) {
@@ -61,6 +62,7 @@ export async function PUT(request: Request) {
     const ref = db.collection("storeSettings").doc("public");
     const auditRef = db.collection("adminAuditLogs").doc();
     await db.runTransaction(async (transaction) => {
+      await assertCatalogImagesAvailable(transaction, db, settings.homepageBanners.map((banner) => banner.image));
       const current = await transaction.get(ref);
       const before = current.exists ? current.data() : DEFAULT_STORE_SETTINGS;
       transaction.set(ref, { ...settings, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid });

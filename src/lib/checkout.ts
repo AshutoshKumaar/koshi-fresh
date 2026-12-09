@@ -51,10 +51,18 @@ export async function validateCart(value: unknown): Promise<TrustedCartItem[]> {
   return result;
 }
 
-export function getDiscount(couponValue: unknown, subtotal: number) {
+export async function getDiscount(couponValue: unknown, subtotal: number) {
   if (typeof couponValue !== "string") return { code: "", amount: 0 };
   const code = couponValue.trim().toUpperCase();
-  return code === "KOSHI15" || code === "FIRST15" ? { code, amount: Math.round(subtotal * 0.15) } : { code: "", amount: 0 };
+  if (code !== "KOSHI15" && code !== "FIRST15") return { code: "", amount: 0 };
+  const { LEGACY_COUPON_DEFAULTS, evaluateLegacyPromotion } = await import("@/lib/legacy-coupon-rules.mjs");
+  const { getAdminDb } = await import("@/lib/firebase-admin");
+  let promotion = LEGACY_COUPON_DEFAULTS[code as keyof typeof LEGACY_COUPON_DEFAULTS];
+  try {
+    const snapshot = await getAdminDb().collection("legacyPromotions").doc(code).get();
+    if (snapshot.exists) promotion = { ...promotion, ...snapshot.data(), code };
+  } catch { /* Keep the verified legacy behavior if the optional overrides are unavailable. */ }
+  return evaluateLegacyPromotion(promotion, subtotal);
 }
 
 export async function getCouponDiscount(couponValue: unknown, subtotal: number, items: TrustedCartItem[], customerUid: string): Promise<{ code: string; amount: number }> {

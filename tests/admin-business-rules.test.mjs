@@ -5,6 +5,8 @@ import { inventoryStatus } from "../src/lib/inventory-status.mjs";
 import { inventoryAdjustmentResult, physicalCountResult } from "../src/lib/inventory-admin-rules.mjs";
 import { validateProductVariantSet } from "../src/lib/product-admin-rules.mjs";
 import { productStructuredData } from "../src/lib/product-jsonld.mjs";
+import { compareLiveToApproved, restoreApprovedReportForHash, sha256, verifyApproval } from "../scripts/catalog-migration-rules.mjs";
+import { LEGACY_COUPON_DEFAULTS, evaluateLegacyPromotion, legacyDiscountAmount, validateLegacyPromotion } from "../src/lib/legacy-coupon-rules.mjs";
 
 const now = new Date("2026-12-09T00:00:00.000Z");
 const coupon = (overrides = {}) => ({
@@ -97,4 +99,67 @@ test("four brand templates render exact-size ProductGroup offers with matching s
       assert.equal("review" in variant, false);
     });
   }
+});
+
+test("migration approval binds project, catalog, exact report and product/SKU manifest hashes", () => {
+  const report = { catalogSha256: "catalog-a", manifestSha256: "manifest-a", conflicts: [] };
+  const reportSha256 = "report-a";
+  const plan = { approved: true, approvedBy: "reviewer@example.test", projectId: "prod-a", catalogSha256: "catalog-a", reportSha256, manifestSha256: "manifest-a", reviews: { priceAndMrpReviewed: true, inventoryMappingsReviewed: true, imagesAndRedirectsReviewed: true, orderCompatibilityReviewed: true }, conflictResolutions: [] };
+  assert.doesNotThrow(() => verifyApproval({ plan, projectId: "prod-a", catalogSha256: "catalog-a", report, reportSha256, manifestSha256: "manifest-a" }));
+  assert.throws(() => verifyApproval({ plan, projectId: "test-a", catalogSha256: "catalog-a", report, reportSha256, manifestSha256: "manifest-a" }), /project ID/);
+  assert.throws(() => verifyApproval({ plan, projectId: "prod-a", catalogSha256: "catalog-b", report, reportSha256, manifestSha256: "manifest-a" }), /Catalog SHA/);
+  assert.throws(() => verifyApproval({ plan, projectId: "prod-a", catalogSha256: "catalog-a", report, reportSha256: "report-b", manifestSha256: "manifest-a" }), /report SHA/);
+  assert.throws(() => verifyApproval({ plan, projectId: "prod-a", catalogSha256: "catalog-a", report, reportSha256, manifestSha256: "manifest-b" }), /manifest SHA/);
+});
+
+test("migration requires explicit resolution for each existing document conflict", () => {
+  const conflict = { id: "product:p1", type: "existing_product_overwrite" };
+  const report = { catalogSha256: "c", manifestSha256: "m", conflicts: [conflict] };
+  const plan = { approved: true, approvedBy: "reviewer@example.test", projectId: "p", catalogSha256: "c", manifestSha256: "m", reportSha256: "r", reviews: { priceAndMrpReviewed: true, inventoryMappingsReviewed: true, imagesAndRedirectsReviewed: true, orderCompatibilityReviewed: true }, conflictResolutions: [] };
+  assert.throws(() => verifyApproval({ plan, projectId: "p", catalogSha256: "c", report, reportSha256: "r", manifestSha256: "m" }), /no explicit resolution/);
+  plan.conflictResolutions = [{ conflictId: conflict.id, action: "overwrite_product", reason: "Owner reviewed the complete changed field list." }];
+  assert.doesNotThrow(() => verifyApproval({ plan, projectId: "p", catalogSha256: "c", report, reportSha256: "r", manifestSha256: "m" }));
+});
+
+test("migration detects data drift but accepts only matching partial writes from the same run", () => {
+  const approved = { products: [{ slug: "p1", existing: null, existingSha256: null, proposed: { name: "P1", published: true } }], registry: [{ sku: "s1", productSlug: "p1", existing: null, existingSha256: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], coupons: [], orderCompatibility: {}, catalogSettings: null };
+  const live = structuredClone(approved);
+  assert.deepEqual(compareLiveToApproved({ liveReport: live, approvedReport: approved, migrationId: "run" }), []);
+  live.products[0].existing = { name: "unexpected" };
+  live.products[0].existingSha256 = "changed";
+  assert.ok(compareLiveToApproved({ liveReport: live, approvedReport: approved, migrationId: "run" }).includes("product:p1"));
+  live.products[0].existing = { name: "P1", published: true, migrationVersion: 2, migrationRunId: "run", createdAt: "stamp", updatedAt: "stamp" };
+  live.registry[0].existing = { productSlug: "p1", migrationRunId: "run" };
+  live.manifest.products[0].variants[0].registry = { exists: true, owner: "p1" };
+  assert.deepEqual(compareLiveToApproved({ liveReport: live, approvedReport: approved, migrationId: "run" }), []);
+});
+
+test("migration report hash can be reconstructed safely after partial writes", () => {
+  const approved = { products: [{ slug: "p1", existing: null, proposed: { name: "P1", published: true }, variants: [{ sku: "s1", existingVariant: null }] }], registry: [{ sku: "s1", productSlug: "p1", existing: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], conflicts: [], counts: { existingCatalogProducts: 0, existingSkuRegistry: 0 }, catalogSettings: null, managedCatalogMode: "bootstrap", mode: "dry-run", format: "v2", catalogSha256: "c", projectId: "p", coupons: [], orderCompatibility: {}, safety: {} };
+  const live = structuredClone(approved);
+  live.products[0].existing = { name: "P1", published: true, migrationRunId: "run", migrationVersion: 2, createdAt: "t", updatedAt: "t" };
+  live.products[0].variants[0].existingVariant = { id: "s1", price: 10 };
+  live.registry[0].existing = { productSlug: "p1", migrationRunId: "run" };
+  const restored = restoreApprovedReportForHash({ liveReport: live, approvedReport: approved, migrationId: "run" });
+  assert.equal(sha256(`${JSON.stringify(restored, null, 2)}\n`), sha256(`${JSON.stringify(approved, null, 2)}\n`));
+});
+
+test("legacy KOSHI15 and FIRST15 defaults retain Math.round, no minimum/cap, and unlimited usage", () => {
+  for (const code of ["KOSHI15", "FIRST15"]) {
+    const promotion = LEGACY_COUPON_DEFAULTS[code];
+    assert.equal(legacyDiscountAmount(promotion, 101), 15);
+    assert.equal(promotion.minimumCartValue, 0);
+    assert.equal(promotion.maximumDiscount, null);
+    assert.equal(promotion.unlimitedUsage, true);
+    assert.equal(validateLegacyPromotion(code, promotion).discountValue, 15);
+  }
+});
+
+test("legacy promotion admin override can deactivate without creating a managed coupon", () => {
+  const promotion = validateLegacyPromotion("KOSHI15", { active: false, discountType: "percentage", discountValue: 15, minimumCartValue: 0, maximumDiscount: null });
+  assert.equal(promotion.kind, "legacy_promotion");
+  assert.equal(promotion.active, false);
+  assert.equal(legacyDiscountAmount(promotion, 500), 0);
+  assert.deepEqual(evaluateLegacyPromotion(promotion, 500), { code: "", amount: 0 });
+  assert.throws(() => validateLegacyPromotion("NEW15", { active: true, discountType: "percentage", discountValue: 15, minimumCartValue: 0, maximumDiscount: null }), /Unknown legacy/);
 });

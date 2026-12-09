@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     if (typeof input.couponCode === "string" && input.couponCode.trim()) uid = await authenticatedUid(request);
     const normalizedCode = typeof input.couponCode === "string" ? input.couponCode.trim().toUpperCase() : "";
     const discount = ["KOSHI15", "FIRST15"].includes(normalizedCode)
-      ? getDiscount(normalizedCode, subtotal)
+      ? await getDiscount(normalizedCode, subtotal)
       : await getCouponDiscount(input.couponCode, subtotal, items, uid);
     if (typeof input.couponCode === "string" && input.couponCode.trim() && !discount.code) {
       return NextResponse.json({ success: false, message: "This coupon is not valid." }, { status: 400 });
