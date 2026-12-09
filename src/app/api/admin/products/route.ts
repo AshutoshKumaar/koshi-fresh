@@ -1,6 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
-import { getCatalogSnapshot, requireManagedCatalog } from "@/lib/catalog";
+import { getCatalogSnapshot, requireManagedCatalog, revalidateCatalogCache } from "@/lib/catalog";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import type { Product, ProductNutritionFacts, ProductVariant } from "@/types/shop";
 import { validateProductVariantSet } from "@/lib/product-admin-rules.mjs";
@@ -152,6 +152,7 @@ async function saveProduct(request: Request, method: "create" | "update") {
     }
     transaction.create(auditRef, { entity: "product", action: method, actorUid: admin.uid, before: previousInTransaction.exists ? auditSummary(previousInTransaction.data() as Product) : null, after: auditSummary(product), occurredAt: timestamp });
   });
+  revalidateCatalogCache();
   return NextResponse.json({ success: true, product, message: method === "create" ? "Product created." : "Product saved." }, { status: method === "create" ? 201 : 200 });
 }
 
