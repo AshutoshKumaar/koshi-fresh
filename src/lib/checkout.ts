@@ -65,21 +65,31 @@ export async function getDiscount(couponValue: unknown, subtotal: number) {
   return evaluateLegacyPromotion(promotion, subtotal);
 }
 
-export async function getCouponDiscount(couponValue: unknown, subtotal: number, items: TrustedCartItem[], customerUid: string): Promise<{ code: string; amount: number }> {
-  if (typeof couponValue !== "string" || !couponValue.trim()) return { code: "", amount: 0 };
+export async function getCouponDiscount(
+  couponValue: unknown,
+  subtotal: number,
+  items: TrustedCartItem[],
+  customerUid: string,
+): Promise<{ code: string; amount: number; reason?: string }> {
+  if (typeof couponValue !== "string" || !couponValue.trim()) return { code: "", amount: 0, reason: "invalid_code" };
   const code = couponValue.trim().toUpperCase();
   const { getAdminDb } = await import("@/lib/firebase-admin");
   const { evaluateCoupon } = await import("@/lib/coupon-rules.mjs");
   const snapshot = await getAdminDb().collection("coupons").doc(code).get();
-  if (!snapshot.exists) return { code: "", amount: 0 };
+  if (!snapshot.exists) return { code: "", amount: 0, reason: "not_found" };
   const data = snapshot.data() ?? {};
   const coupon = { ...data, code, startsAt: data.startsAt?.toDate?.() ?? data.startsAt, expiresAt: data.expiresAt?.toDate?.() ?? data.expiresAt };
   const [usage, orderCount] = await Promise.all([
     getAdminDb().collection("couponRedemptions").doc(`${code}_${customerUid}`).get(),
     getAdminDb().collection("orders").where("userId", "==", customerUid).limit(1).get(),
   ]);
-  const evaluation = evaluateCoupon({ ...coupon, customerHasPriorOrders: !orderCount.empty }, { subtotal, items, priorUses: usage.get("count") ?? 0 });
-  return evaluation.ok && typeof evaluation.amount === "number" ? { code, amount: evaluation.amount } : { code: "", amount: 0 };
+  const evaluation = evaluateCoupon(
+    { ...coupon, customerHasPriorOrders: !orderCount.empty },
+    { subtotal, items, priorUses: usage.get("count") ?? 0 },
+  );
+  return evaluation.ok && typeof evaluation.amount === "number"
+    ? { code, amount: evaluation.amount }
+    : { code: "", amount: 0, reason: evaluation.reason ?? "ineligible" };
 }
 
 export function getShipmentWeightKg(items: TrustedCartItem[]) {
