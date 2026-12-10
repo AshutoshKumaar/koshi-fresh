@@ -45,7 +45,10 @@ async function imageCheck(image, storageBucket) {
   if (typeof image !== "string" || !image.trim()) return { path: image ?? null, valid: false, exists: false, reason: "missing_path" };
   if (image.startsWith("/")) {
     if (image.startsWith("//")) return { path: image, valid: false, exists: false, reason: "protocol_relative_path" };
-    let decodedImagePath;\n    try { decodedImagePath = decodeURIComponent(image); }\n    catch { return { path: image, valid: false, exists: false, reason: "invalid_url" }; }\n    const local = resolve("public", decodedImagePath.replace(/^\/+/, ""));
+    let decodedImagePath;
+    try { decodedImagePath = decodeURIComponent(image); }
+    catch { return { path: image, valid: false, exists: false, reason: "invalid_url" }; }
+    const local = resolve("public", decodedImagePath.replace(/^\/+/, ""));
     const rel = relative(resolve("public"), local);
     const safe = rel !== ".." && !rel.startsWith(`..${sep}`) && !resolve("public", rel).startsWith(`${resolve("public")}${sep}..${sep}`);
     return { path: image, valid: safe, exists: safe && existsSync(local), reason: !safe ? "path_escapes_public" : existsSync(local) ? null : "missing_public_file" };
@@ -86,7 +89,10 @@ async function buildReport() {
   const storageBucketName = process.env.FIREBASE_STORAGE_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
   const storageBucket = storageBucketName ? getStorage().bucket(storageBucketName) : null;
   const products = await Promise.all(PRODUCTS.map(async (product) => {
-    // A legacy route is a redirect record, not a second owner of its old variant IDs.\n    // Match the admin rename behavior: keep the redirect document but migrate no variants.\n    const migrationVariants = product.legacyRedirectSlug ? [] : product.variants;\n    const proposed = { ...product, variants: migrationVariants, published: publication(product), migrationVersion: 1 };
+    // A legacy route is a redirect record, not a second owner of its old variant IDs.
+    // Match the admin rename behavior: keep the redirect document but migrate no variants.
+    const migrationVariants = product.legacyRedirectSlug ? [] : product.variants;
+    const proposed = { ...product, variants: migrationVariants, published: publication(product), migrationVersion: 1 };
     const rawExisting = rawExistingProductBySlug.get(product.slug) ?? null;
     const existing = existingProductBySlug.get(product.slug) ?? null;
     const differences = changedFields(rawExisting, proposed);
