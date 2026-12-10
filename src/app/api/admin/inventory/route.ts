@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const query = (params.get("q") ?? "").trim().toLowerCase();
     const filter = params.get("filter") ?? "all";
     const offset = Math.max(0, Number.parseInt(params.get("offset") ?? "0", 10) || 0);
-    const pageSize = Math.min(100, Math.max(10, Number.parseInt(params.get("limit") ?? "50", 10) || 50));
+    const pageSize = Math.min(200, Math.max(10, Number.parseInt(params.get("limit") ?? "50", 10) || 50));
     if (!["all", "out_of_stock", "unconfirmed"].includes(filter)) return NextResponse.json({ success: false, message: "Choose a valid inventory filter." }, { status: 400 });
     const db = getAdminDb();
     const [catalog, inventory] = await Promise.all([catalogRows(), db.collection("inventory").get()]);
