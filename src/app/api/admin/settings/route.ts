@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
-import { DEFAULT_STORE_SETTINGS, type HomepageBanner, type PublicStoreSettings } from "@/lib/store-settings";
+import { DEFAULT_STORE_SETTINGS, normalizePublicStoreSettings, type HomepageBanner, type PublicStoreSettings } from "@/lib/store-settings";
 import { getCatalogProducts, isProductPublished, revalidateStoreSettingsCache } from "@/lib/catalog";
 import { assertCatalogImagesAvailable } from "@/lib/catalog-image-locks";
 
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const snapshot = await getAdminDb().collection("storeSettings").doc("public").get();
-    return NextResponse.json({ success: true, settings: { ...DEFAULT_STORE_SETTINGS, ...(snapshot.data() ?? {}) } });
+    return NextResponse.json({ success: true, settings: normalizePublicStoreSettings((snapshot.data() ?? {}) as Partial<PublicStoreSettings>) });
   } catch (error) {
     const status = error instanceof AdminAccessError ? error.status : 500;
     return NextResponse.json({ success: false, message: error instanceof AdminAccessError ? error.message : "Could not load store settings." }, { status });
