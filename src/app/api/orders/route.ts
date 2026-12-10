@@ -159,7 +159,7 @@ export async function POST(request: Request) {
     }
 
     const settings = await getPublicStoreSettings();
-    const shippingCharge = subtotal - discount.amount > settings.freeShippingThreshold ? 0 : selectedRate.shippingCharge;
+    const shippingCharge = subtotal - discount.amount >= settings.freeShippingThreshold ? 0 : selectedRate.shippingCharge;
     const total = Math.max(0, subtotal - discount.amount + shippingCharge);
     const orderId = `KF-${Date.now()}-${randomUUID().slice(0, 6)}`;
     const adminDb = getAdminDb();
