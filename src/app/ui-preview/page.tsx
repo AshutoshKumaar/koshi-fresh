@@ -394,7 +394,7 @@ export default function UIPreviewPage() {
                         Hover for Info
                       </span>
                     </Tooltip>
-                    <Tooltip content="Free shipping applies to order totals above ₹499.">
+                    <Tooltip content="Free shipping applies to order totals on orders ₹4,999+.">
                       <span className="inline-flex items-center justify-center rounded-lg border border-forest text-forest bg-transparent px-4 py-2 text-sm shadow-premium-sm cursor-help select-none">
                         Shipping Terms
                       </span>
@@ -553,7 +553,7 @@ export default function UIPreviewPage() {
                         toast({
                           variant: "info",
                           title: "Delivery Status",
-                          description: "Free shipping active for orders above ₹499.",
+                          description: "Free shipping active for orders on orders ₹4,999+.",
                         })
                       }
                     >

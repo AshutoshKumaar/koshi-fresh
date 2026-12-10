@@ -76,7 +76,7 @@ export default function RootLayout({
       shippingConditions: {
         "@type": "ShippingConditions",
         shippingDestination: { "@type": "DefinedRegion", addressCountry: "IN" },
-        orderValue: { "@type": "MonetaryAmount", minValue: settings.freeShippingThreshold + 1, currency: "INR" },
+        orderValue: { "@type": "MonetaryAmount", minValue: settings.freeShippingThreshold, currency: "INR" },
         shippingRate: { "@type": "MonetaryAmount", value: 0, currency: "INR" },
       },
     },
