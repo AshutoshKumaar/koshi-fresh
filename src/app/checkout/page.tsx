@@ -242,8 +242,8 @@ export default function CheckoutPage() {
       setAppliedCouponDiscount(0);
       setCouponError(cause instanceof Error ? cause.message : "This coupon is not eligible for this cart.");
       toast({
-        title: "Invalid Code",
-        description: "Check the coupon code and its eligibility.",
+        title: "Coupon not applied",
+        description: cause instanceof Error ? cause.message : "This coupon is not eligible for this cart.",
         variant: "error",
       });
     }
