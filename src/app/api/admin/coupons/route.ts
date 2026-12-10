@@ -46,14 +46,39 @@ export async function GET(request: Request) {
         const legacy = await db.collection("legacyPromotions").doc(code).get();
         return NextResponse.json({ success: true, coupon: { ...LEGACY_COUPON_DEFAULTS[code as keyof typeof LEGACY_COUPON_DEFAULTS], ...(legacy.data() ?? {}), code, kind: "legacy_promotion", startsAt: null, expiresAt: null, totalRedemptionLimit: null, perCustomerLimit: null, firstOrderOnly: false, productSlugs: [], brands: [], skus: [], redemptionCount: null }, usage: [] });
       }
-      const [coupon, history] = await Promise.all([db.collection("coupons").doc(code).get(), db.collection("couponUsage").where("code", "==", code).orderBy("createdAt", "desc").limit(50).get()]);
-      return NextResponse.json({ success: true, coupon: coupon.exists ? { ...coupon.data(), startsAt: coupon.get("startsAt")?.toDate?.()?.toISOString?.() ?? null, expiresAt: coupon.get("expiresAt")?.toDate?.()?.toISOString?.() ?? null } : null, usage: history.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: doc.get("createdAt")?.toDate?.()?.toISOString?.() ?? null })) });
+      // Load the coupon independently from redemption history. An unavailable
+      // history index must never prevent an Admin from opening/updating the coupon.
+      const coupon = await db.collection("coupons").doc(code).get();
+      if (!coupon.exists) return NextResponse.json({ success: false, message: "Coupon not found." }, { status: 404 });
+
+      let usage: Array<Record<string, unknown>> = [];
+      try {
+        // Filter by the single indexed code field, then sort the small result set
+        // in memory. Avoids requiring a composite (code + createdAt) index.
+        const history = await db.collection("couponUsage").where("code", "==", code).limit(50).get();
+        usage = history.docs
+          .map((doc) => ({ id: doc.id, ...doc.data(), createdAt: doc.get("createdAt")?.toDate?.()?.toISOString?.() ?? null }))
+          .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+      } catch (historyError) {
+        console.error("[admin-coupons] Redemption history unavailable for coupon details:", code, historyError);
+      }
+
+      return NextResponse.json({
+        success: true,
+        coupon: {
+          ...coupon.data(),
+          startsAt: coupon.get("startsAt")?.toDate?.()?.toISOString?.() ?? null,
+          expiresAt: coupon.get("expiresAt")?.toDate?.()?.toISOString?.() ?? null,
+        },
+        usage,
+      });
     }
     const [snapshot, legacySnapshot] = await Promise.all([db.collection("coupons").orderBy("code").limit(100).get(), db.collection("legacyPromotions").get()]);
     const managed = snapshot.docs.map((doc) => ({ ...doc.data(), kind: "managed_coupon", startsAt: doc.get("startsAt")?.toDate?.()?.toISOString?.() ?? null, expiresAt: doc.get("expiresAt")?.toDate?.()?.toISOString?.() ?? null }));
     const legacy = Object.values(LEGACY_COUPON_DEFAULTS).map((defaults) => ({ ...defaults, ...(legacySnapshot.docs.find((doc) => doc.id === defaults.code)?.data() ?? {}), kind: "legacy_promotion", startsAt: null, expiresAt: null, redemptionCount: null }));
     return NextResponse.json({ success: true, coupons: [...legacy, ...managed] });
   } catch (error) {
+    if (!(error instanceof AdminAccessError)) console.error("[admin-coupons] Failed to load coupons:", error);
     const status = error instanceof AdminAccessError ? error.status : 500;
     return NextResponse.json({ success: false, message: error instanceof AdminAccessError ? error.message : "Could not load coupons." }, { status });
   }
