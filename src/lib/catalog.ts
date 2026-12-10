@@ -3,7 +3,7 @@ import { unstable_cache, revalidateTag } from "next/cache";
 import { APPROVED_STOREFRONT_SLUGS, PRODUCTS } from "@/data/products";
 import { getAdminDb } from "@/lib/firebase-admin";
 import type { Product } from "@/types/shop";
-import { DEFAULT_STORE_SETTINGS, type PublicStoreSettings } from "@/lib/store-settings";
+import { DEFAULT_STORE_SETTINGS, normalizePublicStoreSettings, type PublicStoreSettings } from "@/lib/store-settings";
 
 export type CatalogSnapshot = { products: Product[]; managed: boolean };
 
@@ -83,7 +83,7 @@ export async function requireManagedCatalog() {
 const readPublicStoreSettings = unstable_cache(async (): Promise<PublicStoreSettings> => {
   try {
     const snapshot = await getAdminDb().collection("storeSettings").doc("public").get();
-    return { ...DEFAULT_STORE_SETTINGS, ...(snapshot.data() ?? {}) } as PublicStoreSettings;
+    return normalizePublicStoreSettings((snapshot.data() ?? {}) as Partial<PublicStoreSettings>);
   } catch {
     return DEFAULT_STORE_SETTINGS;
   }
