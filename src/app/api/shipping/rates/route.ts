@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     const declaredValue = subtotal - discount.amount;
     const options = await getCourierRates({ deliveryPincode: input.pincode, weightKg, paymentMethod: input.paymentMethod, declaredValue });
     const settings = await getPublicStoreSettings();
-    const freeShipping = subtotal - discount.amount > settings.freeShippingThreshold;
+    const freeShipping = subtotal - discount.amount >= settings.freeShippingThreshold;
     const pricedOptions = options.map((option) => ({ ...option, shippingCharge: freeShipping ? 0 : option.shippingCharge }));
     let message = "";
     if (!pricedOptions.length && input.paymentMethod === "cod") {
