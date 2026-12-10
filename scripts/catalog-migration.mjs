@@ -45,7 +45,7 @@ async function imageCheck(image, storageBucket) {
   if (typeof image !== "string" || !image.trim()) return { path: image ?? null, valid: false, exists: false, reason: "missing_path" };
   if (image.startsWith("/")) {
     if (image.startsWith("//")) return { path: image, valid: false, exists: false, reason: "protocol_relative_path" };
-    const local = resolve("public", image.replace(/^\/+/, ""));
+    let decodedImagePath;\n    try { decodedImagePath = decodeURIComponent(image); }\n    catch { return { path: image, valid: false, exists: false, reason: "invalid_url" }; }\n    const local = resolve("public", decodedImagePath.replace(/^\/+/, ""));
     const rel = relative(resolve("public"), local);
     const safe = rel !== ".." && !rel.startsWith(`..${sep}`) && !resolve("public", rel).startsWith(`${resolve("public")}${sep}..${sep}`);
     return { path: image, valid: safe, exists: safe && existsSync(local), reason: !safe ? "path_escapes_public" : existsSync(local) ? null : "missing_public_file" };
@@ -86,12 +86,12 @@ async function buildReport() {
   const storageBucketName = process.env.FIREBASE_STORAGE_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
   const storageBucket = storageBucketName ? getStorage().bucket(storageBucketName) : null;
   const products = await Promise.all(PRODUCTS.map(async (product) => {
-    const proposed = { ...product, published: publication(product), migrationVersion: 1 };
+    // A legacy route is a redirect record, not a second owner of its old variant IDs.\n    // Match the admin rename behavior: keep the redirect document but migrate no variants.\n    const migrationVariants = product.legacyRedirectSlug ? [] : product.variants;\n    const proposed = { ...product, variants: migrationVariants, published: publication(product), migrationVersion: 1 };
     const rawExisting = rawExistingProductBySlug.get(product.slug) ?? null;
     const existing = existingProductBySlug.get(product.slug) ?? null;
     const differences = changedFields(rawExisting, proposed);
     if (existing && differences.length) conflicts.push({ id: `product:${product.slug}`, type: "existing_product_overwrite", slug: product.slug, changedFields: differences });
-    const variants = product.variants.map((variant) => {
+    const variants = migrationVariants.map((variant) => {
       skuOwners.set(variant.id, [...(skuOwners.get(variant.id) ?? []), product.slug]);
       const registry = existingRegistryBySku.get(variant.id) ?? null;
       const registrySha256 = rawExistingRegistryBySku.has(variant.id) ? sha256(rawExistingRegistryBySku.get(variant.id)) : null;
@@ -207,7 +207,7 @@ if (mode === "dry-run") {
     const row = productsBySlug.get(product.slug);
     const sourceProduct = PRODUCTS.find((candidate) => candidate.slug === product.slug);
     if (!sourceProduct) throw new Error(`Static source product ${product.slug} disappeared during apply.`);
-    const migrationData = { ...sourceProduct, published: publication(sourceProduct), migrationVersion: 2, migrationRunId: migrationId, ...(current.exists && current.get("createdAt") ? { createdAt: current.get("createdAt") } : { createdAt: FieldValue.serverTimestamp() }), ...(current.exists && current.get("updatedBy") ? { updatedBy: current.get("updatedBy") } : {}), updatedAt: FieldValue.serverTimestamp() };
+    const migrationData = { ...sourceProduct, ...(sourceProduct.legacyRedirectSlug ? { variants: [] } : {}), published: publication(sourceProduct), migrationVersion: 2, migrationRunId: migrationId, ...(current.exists && current.get("createdAt") ? { createdAt: current.get("createdAt") } : { createdAt: FieldValue.serverTimestamp() }), ...(current.exists && current.get("updatedBy") ? { updatedBy: current.get("updatedBy") } : {}), updatedAt: FieldValue.serverTimestamp() };
     await db.runTransaction(async (transaction) => {
       const latest = await transaction.get(ref);
       const allowedPartial = latest.get("migrationRunId") === migrationId;
