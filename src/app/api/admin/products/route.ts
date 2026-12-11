@@ -117,6 +117,7 @@ async function saveProduct(request: Request, method: "create" | "update") {
   if (method === "create" && product.slug !== previousSlug) throw new Error("New product slug is invalid.");
   if (method === "create" && (await nextRef.get()).exists) throw new Error("That product slug already exists.");
   const previous = previousSnapshot.exists ? previousSnapshot.data() as Product : null;
+  if (method === "update" && previousSnapshot.get("archivedAt")) throw new Error("Restore this archived product before editing it.");
   const previousVariants = previous?.variants ?? [];
   const nextSkuSet = new Set(product.variants.map((variant) => variant.id));
   if (previousVariants.some((variant) => !nextSkuSet.has(variant.id))) throw new Error("Existing SKUs cannot be removed. Deactivate the variant to preserve cart and inventory references.");
@@ -156,11 +157,73 @@ async function saveProduct(request: Request, method: "create" | "update") {
   return NextResponse.json({ success: true, product, message: method === "create" ? "Product created." : "Product saved." }, { status: method === "create" ? 201 : 200 });
 }
 
+async function updateProductArchive(request: Request) {
+  const admin = await requireAdmin(request);
+  const input = await request.json().catch(() => null) as { slug?: unknown; restore?: unknown } | null;
+  const slug = cleanText(input?.slug, 100, "Product slug", true);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error("Product slug is invalid.");
+  if (input?.restore !== undefined && typeof input.restore !== "boolean") throw new Error("Restore must be true or false.");
+  const restore = input?.restore === true;
+  const db = await requireManagedCatalog();
+  const productRef = db.collection("catalogProducts").doc(slug);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let message = "";
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(productRef);
+    if (!snapshot.exists) throw new Error("The product no longer exists. Refresh the product list.");
+    const current = snapshot.data() as Product & { archivedAt?: unknown; archivedPreviousPublished?: boolean };
+    const isArchived = Boolean(current.archivedAt);
+    if (restore && !isArchived) throw new Error("This product is not archived.");
+    if (!restore && isArchived) throw new Error("This product is already archived.");
+
+    const timestamp = FieldValue.serverTimestamp();
+    if (restore) {
+      const wasPublished = current.archivedPreviousPublished === true;
+      transaction.update(productRef, {
+        published: wasPublished,
+        storefrontVisible: wasPublished,
+        archivedAt: FieldValue.delete(),
+        archivedBy: FieldValue.delete(),
+        archivedPreviousPublished: FieldValue.delete(),
+        updatedAt: timestamp,
+        updatedBy: admin.uid,
+      });
+      message = "Product restored. Its previous publication status has been restored.";
+    } else {
+      const wasPublished = current.published === true || current.storefrontVisible === true;
+      transaction.update(productRef, {
+        published: false,
+        storefrontVisible: false,
+        archivedAt: timestamp,
+        archivedBy: admin.uid,
+        archivedPreviousPublished: wasPublished,
+        updatedAt: timestamp,
+        updatedBy: admin.uid,
+      });
+      message = "Product deleted from the active catalog and storefront. It is archived and can be restored.";
+    }
+
+    transaction.create(auditRef, {
+      entity: "product",
+      action: restore ? "restore" : "archive",
+      actorUid: admin.uid,
+      before: { slug, name: current.name, published: current.published === true, archived: isArchived },
+      after: { slug, name: current.name, published: restore ? current.archivedPreviousPublished === true : false, archived: !restore },
+      occurredAt: timestamp,
+    });
+  });
+
+  revalidateCatalogCache();
+  return NextResponse.json({ success: true, message, slug, archived: !restore });
+}
 export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const snapshot = await getCatalogSnapshot();
-    const products = snapshot.products.sort((a, b) => a.name.localeCompare(b.name));
+    const includeArchived = new URL(request.url).searchParams.get("includeArchived") === "true";
+    const visibleProducts = snapshot.products.filter((product) => includeArchived || !(product as Product & { archivedAt?: unknown }).archivedAt);
+    const products = visibleProducts.sort((a, b) => a.name.localeCompare(b.name));
     const variants = products.flatMap((product) => product.variants.map((variant) => variant.id));
     const uniqueSkus = new Set(variants);
     return NextResponse.json({ success: true, managed: snapshot.managed, products, productCount: products.filter((product) => !product.legacyRedirectSlug).length, variantCount: variants.length, duplicateSkus: variants.length - uniqueSkus.size }, { headers: { "Cache-Control": "no-store" } });
@@ -178,4 +241,12 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   try { return await saveProduct(request, "update"); }
   catch (error) { const status = error instanceof AdminAccessError ? error.status : error instanceof Error && error.message === "CATALOG_MIGRATION_REQUIRED" ? 409 : 400; return NextResponse.json({ success: false, message: error instanceof Error && error.message === "CATALOG_MIGRATION_REQUIRED" ? "Complete and approve the catalog backfill before editing products." : error instanceof Error ? error.message : "Could not save product." }, { status }); }
+}
+
+export async function DELETE(request: Request) {
+  try { return await updateProductArchive(request); }
+  catch (error) {
+    const status = error instanceof AdminAccessError ? error.status : error instanceof Error && error.message === "CATALOG_MIGRATION_REQUIRED" ? 409 : error instanceof Error && /no longer exists|already archived|not archived/i.test(error.message) ? 409 : 400;
+    return NextResponse.json({ success: false, message: error instanceof Error && error.message === "CATALOG_MIGRATION_REQUIRED" ? "Complete and approve the catalog backfill before managing products." : error instanceof Error ? error.message : "Could not update product archive status." }, { status });
+  }
 }
