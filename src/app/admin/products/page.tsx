@@ -6,7 +6,7 @@ import { useAuth } from "@/context/auth-context";
 import { useCatalog } from "@/context/catalog-context";
 import type { Product, ProductVariant } from "@/types/shop";
 
-type ApiProduct = Product & { published?: boolean };
+type ApiProduct = Product & { published?: boolean; archivedAt?: unknown };
 const CATEGORIES = ["makhana", "flour", "chocolate", "dry-fruits", "nuts", "seeds", "snacks", "superfoods", "spices", "gifts"];
 function blankProduct(): ApiProduct {
   return { slug: "", published: false, name: "", subtitle: "", brand: "Koshi Fresh", seller: "Renuka Enterprises", category: "makhana", grade: "", description: "", nutritionalInfo: { calories: "", protein: "", fat: "", fiber: "" }, sourcing: "", images: [], imageAlts: [], imageAlt: "", highlights: [], specifications: [], ingredients: "", allergens: [], storageInstructions: "", shelfLife: "", seoTitle: "", seoDescription: "", seoKeywords: [], rating: 0, reviewsCount: 0, badges: [], variants: [] };
@@ -21,6 +21,7 @@ export default function AdminProductsPage() {
   const [previousSlug, setPreviousSlug] = React.useState("");
   const [managed, setManaged] = React.useState(false);
   const [search, setSearch] = React.useState("");
+  const [showArchived, setShowArchived] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -32,13 +33,13 @@ export default function AdminProductsPage() {
     setBusy(true);
     try {
       const token = await user.getIdToken();
-      const response = await fetch("/api/admin/products", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const response = await fetch(`/api/admin/products${showArchived ? "?includeArchived=true" : ""}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
       const body = await response.json();
       if (!response.ok || !body.success) throw new Error(body.message || "Could not load products.");
       setProducts(body.products); setManaged(body.managed);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load products."); }
     finally { setBusy(false); }
-  }, [user]);
+  }, [user, showArchived]);
   React.useEffect(() => { void load(); }, [load]);
 
   function choose(product: ApiProduct) { setSelected(structuredClone(product)); setPreviousSlug(product.slug); setPendingImageDeletes([]); setError(""); setMessage(""); }
@@ -73,6 +74,29 @@ export default function AdminProductsPage() {
     finally { setBusy(false); }
   }
 
+  async function changeArchiveState(restore: boolean) {
+    if (!user || !managed || !previousSlug) return;
+    const prompt = restore
+      ? `Restore "${selected.name}" to the active product catalog? Its previous publication status will be restored.`
+      : `Delete "${selected.name}" from the active catalog and storefront?\n\nThis is a reversible archive, not permanent erasure. The product record, SKU registry, inventory and historical order references will be retained. You can restore it later from "Show archived products". Unsaved edits will be discarded.`;
+    if (!window.confirm(prompt)) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/admin/products", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: previousSlug, restore }),
+      });
+      const body = await response.json();
+      if (!response.ok || !body.success) throw new Error(body.message || "Could not update product archive status.");
+      setMessage(body.message);
+      setSelected(blankProduct()); setPreviousSlug(""); setPendingImageDeletes([]);
+      await Promise.all([load(), refresh()]);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update product archive status."); }
+    finally { setBusy(false); }
+  }
+
   async function upload(file?: File) {
     if (!file || !user) return;
     setUploading(true); setError("");
@@ -103,14 +127,22 @@ export default function AdminProductsPage() {
   const textField = (label: string, value: string | undefined, onChange: (next: string) => void, options: { multiline?: boolean; required?: boolean } = {}) => <label className="block text-xs font-semibold text-stone">{label}{options.multiline ? <textarea value={value ?? ""} required={options.required} onChange={(event) => onChange(event.target.value)} rows={4} className="mt-1 block w-full rounded-lg border border-sand px-3 py-2 text-sm font-normal text-obsidian" /> : <input value={value ?? ""} required={options.required} onChange={(event) => onChange(event.target.value)} className="mt-1 block w-full rounded-lg border border-sand px-3 py-2 text-sm font-normal text-obsidian" />}</label>;
 
   return <main className="min-h-screen bg-sand/10 py-8"><Container><div className="mx-auto max-w-[1500px] space-y-5">
-    <header><p className="text-xs font-bold uppercase tracking-widest text-forest">Admin · Catalog</p><h1 className="mt-2 font-serif text-3xl font-bold">Product management</h1><p className="mt-2 text-sm text-stone">Products, pack variants, prices, SEO copy and images. Existing SKUs cannot be removed; deactivate them to preserve orders and inventory links.</p></header>
+    <header><p className="text-xs font-bold uppercase tracking-widest text-forest">Admin · Catalog</p><h1 className="mt-2 font-serif text-3xl font-bold">Product management</h1><p className="mt-2 text-sm text-stone">Products, pack variants, prices, SEO copy and images. Delete moves a product out of the active catalog; restore it later without breaking SKU, inventory or order history.</p></header>
     {!managed && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950"><h2 className="font-bold">Catalog backfill required before editing</h2><p className="mt-1 leading-6">The live storefront is still using the reviewed TypeScript bootstrap catalog. Product writes are disabled until the separate migration is previewed and approved. This prevents the admin from saving edits that storefront or checkout would ignore.</p><p className="mt-2">Current read-only catalog: {products.filter((product) => !product.legacyRedirectSlug).length} products · {products.reduce((sum, product) => sum + product.variants.length, 0)} variants.</p></section>}
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}{message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[340px_1fr]">
-      <aside className="rounded-2xl border border-sand/70 bg-white p-4"><button type="button" onClick={() => { setPreviousSlug(""); setSelected(blankProduct()); setError(""); setMessage(""); }} className="w-full rounded-xl bg-forest px-4 py-3 text-sm font-bold text-white">Create product</button><input className="mt-3 w-full rounded-lg border border-sand px-3 py-2 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product, brand, slug" /><p className="my-3 text-xs text-stone">{filtered.length} products · alphabetized</p><div className="max-h-[70vh] space-y-1 overflow-y-auto">{filtered.map((product) => <button type="button" key={product.slug} onClick={() => choose(product)} className={`w-full rounded-lg p-3 text-left ${selected.slug === product.slug && previousSlug ? "bg-forest/10" : "hover:bg-sand/30"}`}><span className="block text-sm font-semibold">{product.name}</span><span className="mt-1 block text-xs text-stone">{product.brand} · {product.published ? "Published" : "Draft"} · {product.variants.length} variants</span></button>)}</div></aside>
+      <aside className="rounded-2xl border border-sand/70 bg-white p-4"><button type="button" onClick={() => { setPreviousSlug(""); setSelected(blankProduct()); setError(""); setMessage(""); }} className="w-full rounded-xl bg-forest px-4 py-3 text-sm font-bold text-white">Create product</button><input className="mt-3 w-full rounded-lg border border-sand px-3 py-2 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product, brand, slug" /><label className="mt-3 flex items-center gap-2 text-xs font-semibold text-stone"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> Show archived products</label><p className="my-3 text-xs text-stone">{filtered.length} products · alphabetized</p><div className="max-h-[70vh] space-y-1 overflow-y-auto">{filtered.map((product) => <button type="button" key={product.slug} onClick={() => choose(product)} className={`w-full rounded-lg p-3 text-left ${selected.slug === product.slug && previousSlug ? "bg-forest/10" : "hover:bg-sand/30"}`}><span className="block text-sm font-semibold">{product.name}</span><span className="mt-1 block text-xs text-stone">{product.brand} · {product.archivedAt ? "Archived" : product.published ? "Published" : "Draft"} · {product.variants.length} variants</span></button>)}</div></aside>
       <form onSubmit={save} className="space-y-5 rounded-2xl border border-sand/70 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-serif text-xl font-bold">{previousSlug ? "Edit product" : "New product"}</h2><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selected.published === true} onChange={(event) => update("published", event.target.checked)} /> Published</label></div>
-        <fieldset disabled={!managed || busy} className="space-y-5 disabled:opacity-60">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-serif text-xl font-bold">{previousSlug ? selected.archivedAt ? "Archived product" : "Edit product" : "New product"}</h2>{Boolean(selected.archivedAt) && <p className="mt-1 text-xs text-amber-700">This product is archived and hidden from the storefront. Restore it before editing.</p>}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            {previousSlug && (selected.archivedAt
+              ? <button type="button" disabled={busy || !managed} onClick={() => void changeArchiveState(true)} className="rounded-lg border border-forest px-3 py-2 text-xs font-bold text-forest disabled:opacity-50">Restore product</button>
+              : <button type="button" disabled={busy || !managed} onClick={() => void changeArchiveState(false)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">Delete product</button>)}
+            <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" disabled={Boolean(selected.archivedAt) || busy || !managed} checked={selected.published === true} onChange={(event) => update("published", event.target.checked)} /> Published</label>
+          </div>
+        </div>
+        <fieldset disabled={!managed || busy || Boolean(selected.archivedAt)} className="space-y-5 disabled:opacity-60">
           <section className="grid gap-3 md:grid-cols-3">{textField("Slug (lowercase hyphens)", selected.slug, (value) => update("slug", value), { required: true })}{textField("Product name", selected.name, (value) => update("name", value), { required: true })}{textField("Brand", selected.brand, (value) => update("brand", value), { required: true })}<label className="block text-xs font-semibold text-stone">Category<select value={selected.category} onChange={(event) => update("category", event.target.value as Product["category"])} className="mt-1 block w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm text-obsidian">{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>{textField("Grade / Suta", selected.grade, (value) => update("grade", value))}{textField("Short subtitle", selected.subtitle, (value) => update("subtitle", value), { required: true })}</section>
           {textField("Description", selected.description, (value) => update("description", value), { multiline: true, required: true })}
           <section className="grid gap-3 md:grid-cols-2">{textField("Ingredients", selected.ingredients, (value) => update("ingredients", value), { multiline: true })}{textField("Allergens (one per line)", selected.allergens?.join("\n"), (value) => update("allergens", lineList(value)), { multiline: true })}{textField("Storage instructions", selected.storageInstructions, (value) => update("storageInstructions", value), { multiline: true })}{textField("Shelf life", selected.shelfLife, (value) => update("shelfLife", value))}{textField("Sourcing details", selected.sourcing, (value) => update("sourcing", value), { multiline: true })}{textField("Highlights (one per line)", selected.highlights?.join("\n"), (value) => update("highlights", lineList(value)), { multiline: true })}{textField("Badges (one per line)", selected.badges?.join("\n"), (value) => update("badges", lineList(value)))}{textField("Specifications (JSON [{label,value}])", JSON.stringify(selected.specifications ?? [], null, 2), (value) => { try { update("specifications", JSON.parse(value)); } catch { /* Keep the previous structured value until valid JSON is entered. */ } }, { multiline: true })}</section>
