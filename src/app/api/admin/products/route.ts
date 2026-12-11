@@ -172,7 +172,7 @@ async function updateProductArchive(request: Request) {
   await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(productRef);
     if (!snapshot.exists) throw new Error("The product no longer exists. Refresh the product list.");
-    const current = snapshot.data() as Product & { archivedAt?: unknown; archivedPreviousPublished?: boolean };
+    const current = snapshot.data() as Product & { archivedAt?: unknown; archivedPreviousPublished?: boolean; archivedPreviousStorefrontVisible?: boolean };
     const isArchived = Boolean(current.archivedAt);
     if (restore && !isArchived) throw new Error("This product is not archived.");
     if (!restore && isArchived) throw new Error("This product is already archived.");
@@ -180,24 +180,28 @@ async function updateProductArchive(request: Request) {
     const timestamp = FieldValue.serverTimestamp();
     if (restore) {
       const wasPublished = current.archivedPreviousPublished === true;
+      const wasStorefrontVisible = current.archivedPreviousStorefrontVisible === true;
       transaction.update(productRef, {
         published: wasPublished,
-        storefrontVisible: wasPublished,
+        storefrontVisible: wasStorefrontVisible,
         archivedAt: FieldValue.delete(),
         archivedBy: FieldValue.delete(),
         archivedPreviousPublished: FieldValue.delete(),
+        archivedPreviousStorefrontVisible: FieldValue.delete(),
         updatedAt: timestamp,
         updatedBy: admin.uid,
       });
       message = "Product restored. Its previous publication status has been restored.";
     } else {
-      const wasPublished = current.published === true || current.storefrontVisible === true;
+      const wasPublished = current.published === true;
+      const wasStorefrontVisible = current.storefrontVisible !== false;
       transaction.update(productRef, {
         published: false,
         storefrontVisible: false,
         archivedAt: timestamp,
         archivedBy: admin.uid,
         archivedPreviousPublished: wasPublished,
+        archivedPreviousStorefrontVisible: wasStorefrontVisible,
         updatedAt: timestamp,
         updatedBy: admin.uid,
       });
