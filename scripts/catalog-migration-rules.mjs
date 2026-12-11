@@ -68,10 +68,21 @@ export function compareLiveToApproved({ liveReport, approvedReport, migrationId 
   }
   if (liveReport.registry.length !== approvedReport.registry.length) drift.push("registry-set");
   const normalizedLiveManifest = structuredClone(liveReport.manifest);
-  const approvedVariantMap = new Map(approvedReport.manifest.products.flatMap((product) => product.variants.map((variant) => [`${product.slug}:${variant.sku}`, variant])));
+  const approvedVariantMap = new Map(approvedReport.manifest.products.flatMap((product) => product.variants.map((variant) => [product.slug + ":" + variant.sku, variant])));
+  const liveProductBySlug = new Map(liveReport.products.map((product) => [product.slug, product]));
   for (const product of normalizedLiveManifest.products) for (const variant of product.variants) {
-    const row = liveReport.registry.find((entry) => entry.sku === variant.sku);
-    if (row?.existing?.migrationRunId === migrationId) variant.registry = approvedVariantMap.get(`${product.slug}:${variant.sku}`)?.registry ?? variant.registry;
+    const key = product.slug + ":" + variant.sku;
+    const approvedVariant = approvedVariantMap.get(key);
+    const liveProduct = liveProductBySlug.get(product.slug);
+    const productWasPartiallyMigrated = liveProduct?.existing?.migrationRunId === migrationId;
+    const registryRow = liveReport.registry.find((entry) => entry.sku === variant.sku);
+    if (productWasPartiallyMigrated && approvedVariant) {
+      // A partial product write makes its current catalog price/MRP appear as
+      // existingVariant values. Normalize them back to the approved pre-run state.
+      variant.existingPriceINR = approvedVariant.existingPriceINR ?? null;
+      variant.existingMrpINR = approvedVariant.existingMrpINR ?? null;
+    }
+    if (registryRow?.existing?.migrationRunId === migrationId) variant.registry = approvedVariant?.registry ?? variant.registry;
   }
   if (sha256(normalizedLiveManifest) !== sha256(approvedReport.manifest)) drift.push("manifest");
   const imageState = (value) => value.products.map((product) => ({ slug: product.slug, images: product.images, published: product.published, legacyRedirect: product.legacyRedirect })).sort((a, b) => a.slug.localeCompare(b.slug));
