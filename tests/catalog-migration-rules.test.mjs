@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compareLiveToApproved } from "../scripts/catalog-migration-rules.mjs";
+import { compareLiveToApproved, restoreApprovedReportForHash } from "../scripts/catalog-migration-rules.mjs";
 
 test("resume drift check accepts this migration's partial product and registry writes", () => {
   const migrationId = "approved-report-sha";
@@ -104,4 +104,9 @@ test("resume drift check accepts this migration's partial product and registry w
   };
 
   assert.deepEqual(compareLiveToApproved({ liveReport, approvedReport, migrationId }), []);
+
+  approvedReport.manifestSha256 = "approved-manifest-sha";
+  liveReport.manifestSha256 = "live-partial-manifest-sha";
+  const restored = restoreApprovedReportForHash({ liveReport, approvedReport, migrationId });
+  assert.equal(restored.manifestSha256, approvedReport.manifestSha256);
 });

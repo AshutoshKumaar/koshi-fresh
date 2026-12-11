@@ -128,6 +128,7 @@ export function restoreApprovedReportForHash({ liveReport, approvedReport, migra
   }
   normalized.catalogDocuments = structuredClone(approvedReport.catalogDocuments);
   normalized.manifest = structuredClone(approvedReport.manifest);
+  normalized.manifestSha256 = approvedReport.manifestSha256;
   normalized.conflicts = structuredClone(approvedReport.conflicts);
   normalized.counts.existingCatalogProducts = approvedReport.counts.existingCatalogProducts;
   normalized.counts.existingSkuRegistry = approvedReport.counts.existingSkuRegistry;
