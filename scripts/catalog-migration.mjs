@@ -32,6 +32,15 @@ if (!getApps().length) {
 const db = getFirestore();
 
 function plain(value) { return canonicalJson(value); }
+// Firestore rejects undefined anywhere in a document. Product source objects may
+// contain optional fields with undefined values, so remove those before writes.
+function stripUndefined(value) {
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+    return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [key, stripUndefined(item)]));
+  }
+  return value;
+}
 function safeReportValue(value) {
   if (Array.isArray(value)) return value.map(safeReportValue);
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, /customer|email|phone|address|payment|credential|secret|password|authorization|token|personal/i.test(key) ? "[REDACTED]" : safeReportValue(item)]));
@@ -213,7 +222,7 @@ if (mode === "dry-run") {
     const row = productsBySlug.get(product.slug);
     const sourceProduct = PRODUCTS.find((candidate) => candidate.slug === product.slug);
     if (!sourceProduct) throw new Error(`Static source product ${product.slug} disappeared during apply.`);
-    const migrationData = { ...sourceProduct, ...(sourceProduct.legacyRedirectSlug ? { variants: [] } : {}), published: publication(sourceProduct), migrationVersion: 2, migrationRunId: migrationId, ...(current.exists && current.get("createdAt") ? { createdAt: current.get("createdAt") } : { createdAt: FieldValue.serverTimestamp() }), ...(current.exists && current.get("updatedBy") ? { updatedBy: current.get("updatedBy") } : {}), updatedAt: FieldValue.serverTimestamp() };
+    const migrationData = { ...stripUndefined({ ...sourceProduct, ...(sourceProduct.legacyRedirectSlug ? { variants: [] } : {}), published: publication(sourceProduct) }), migrationVersion: 2, migrationRunId: migrationId, ...(current.exists && current.get("createdAt") ? { createdAt: current.get("createdAt") } : { createdAt: FieldValue.serverTimestamp() }), ...(current.exists && current.get("updatedBy") ? { updatedBy: current.get("updatedBy") } : {}), updatedAt: FieldValue.serverTimestamp() };
     await db.runTransaction(async (transaction) => {
       const latest = await transaction.get(ref);
       const allowedPartial = latest.get("migrationRunId") === migrationId;
