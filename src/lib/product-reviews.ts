@@ -41,5 +41,5 @@ export async function getApprovedProductReviews(productSlug: string): Promise<Pr
   const reviewCount = approvedReviews.length;
   const reviews = approvedReviews.slice(0, 50);
 
-  return { reviews, averageRating, reviewCount: reviews.length };
+  return { reviews, averageRating, reviewCount };
 }
