@@ -13,6 +13,14 @@ type Props = {
   initialReviewCount: number;
 };
 
+const ratingFeedback: Record<number, string> = {
+  1: "Very Poor",
+  2: "Poor",
+  3: "Average",
+  4: "Good",
+  5: "Excellent",
+};
+
 function formatDate(value: string | null) {
   if (!value) return "Recently";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value));
@@ -29,8 +37,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
   const [eligibilityLoading, setEligibilityLoading] = React.useState(true);
   const [eligibilityError, setEligibilityError] = React.useState("");
   const [rating, setRating] = React.useState(5);
-  const [title, setTitle] = React.useState("");
-  const [body, setBody] = React.useState("");
+  const [body, setBody] = React.useState("Excellent");
   const [submitting, setSubmitting] = React.useState(false);
   const [message, setMessage] = React.useState("");
 
@@ -73,7 +80,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
       const response = await fetch(`/api/products/${encodeURIComponent(productSlug)}/reviews`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ rating, title, body }),
+        body: JSON.stringify({ rating, body }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.success) throw new Error(payload.message || "Could not submit your review.");
@@ -81,7 +88,6 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
       setCanReview(false);
       setReviewStatus("pending");
       setMessage(payload.message || "Your review has been submitted for approval.");
-      setTitle("");
       setBody("");
     } catch (cause) {
       setEligibilityError(cause instanceof Error ? cause.message : "Could not submit your review.");
@@ -165,7 +171,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
                 <div className="mt-2 flex items-center gap-1" role="group" aria-label="Choose a rating from 1 to 5 stars">
                   {Array.from({ length: 5 }, (_, index) => {
                     const value = index + 1;
-                    return <button key={value} type="button" onClick={() => setRating(value)} aria-label={`${value} star${value === 1 ? "" : "s"}`} aria-pressed={rating === value} className="rounded p-1 text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
+                    return <button key={value} type="button" onClick={() => { setRating(value); setBody(ratingFeedback[value]); }} aria-label={`${value} star${value === 1 ? "" : "s"}`} aria-pressed={rating === value} className="rounded p-1 text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
                       <Star className={`h-7 w-7 ${value <= rating ? "fill-current" : "text-stone/25"}`} />
                     </button>;
                   })}
@@ -173,15 +179,10 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
                 </div>
               </fieldset>
               <div>
-                <label htmlFor={`review-title-${productSlug}`} className="mb-1 block text-xs font-semibold text-obsidian">Review title <span className="font-normal text-stone">(optional)</span></label>
-                <input id={`review-title-${productSlug}`} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder="Sum up your experience" className="min-h-11 w-full rounded-xl border border-sand bg-white px-3 text-sm outline-none focus:border-forest" />
+                <label htmlFor={`review-body-${productSlug}`} className="mb-1 block text-xs font-semibold text-obsidian">Your feedback</label>
+                <input id={`review-body-${productSlug}`} type="text" value={body} onChange={(event) => setBody(event.target.value)} required placeholder="Your rating feedback will appear here." className="min-h-11 w-full rounded-xl border border-sand bg-white px-3 text-sm outline-none focus:border-forest" />
               </div>
-              <div>
-                <label htmlFor={`review-body-${productSlug}`} className="mb-1 block text-xs font-semibold text-obsidian">Your review</label>
-                <textarea id={`review-body-${productSlug}`} value={body} onChange={(event) => setBody(event.target.value)} minLength={20} maxLength={1200} rows={5} required placeholder="Tell others about product quality, taste, packaging or your experience…" className="w-full resize-y rounded-xl border border-sand bg-white p-3 text-sm leading-6 outline-none focus:border-forest" />
-                <p className="mt-1 text-right text-[11px] text-stone">{body.length}/1,200 · Minimum 20 characters</p>
-              </div>
-              <button type="submit" disabled={submitting || body.trim().length < 20} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-forest px-5 text-sm font-bold text-white transition-colors hover:bg-forest-light disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="submit" disabled={submitting || !body.trim()} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-forest px-5 text-sm font-bold text-white transition-colors hover:bg-forest-light disabled:cursor-not-allowed disabled:opacity-50">
                 {submitting ? "Submitting review…" : "Submit review"}
               </button>
             </form>

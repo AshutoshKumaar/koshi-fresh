@@ -94,7 +94,7 @@ export async function POST(request: Request, context: RouteContext) {
     const body = typeof input?.body === "string" ? input.body.trim().replace(/\r\n?/g, "\n") : "";
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return responseError("Choose a rating from 1 to 5 stars.", 400);
     if (title.length > 80) return responseError("Review title must be 80 characters or fewer.", 400);
-    if (body.length < 20 || body.length > 1200) return responseError("Please write 20 to 1,200 characters about your experience.", 400);
+    if (!body || body.length > 1200) return responseError("Please add your feedback (up to 1,200 characters).", 400);
 
     const db = getAdminDb();
     const reviewRef = db.collection("productReviews").doc(reviewDocumentId(slug, uid));
