@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { Mail, Phone, Send, ShieldCheck, Instagram, MapPin, Building2 } from "lucide-react";
+import { Mail, Phone, Send, ShieldCheck, Camera, MapPin, Building2 } from "lucide-react";
 import { useCatalog } from "@/context/catalog-context";
 
 export default function ContactPage() {
@@ -80,10 +80,10 @@ export default function ContactPage() {
 
                 <div className="flex items-start gap-4">
                   <div className="p-3 bg-forest/10 rounded-xl text-forest shrink-0">
-                    <Instagram className="h-5 w-5" />
+                    <Camera className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Instagram</span>
+                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Camera</span>
                     <a href="https://www.instagram.com/koshi3550/" target="_blank" rel="noopener noreferrer" className="text-stone text-sm font-light hover:text-forest transition-colors">@koshi3550</a>
                   </div>
                 </div>
