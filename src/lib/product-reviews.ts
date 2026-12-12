@@ -20,7 +20,7 @@ export async function getApprovedProductReviews(productSlug: string): Promise<Pr
     .limit(200)
     .get();
 
-  const reviews: ProductReview[] = snapshot.docs.flatMap((doc) => {
+  const approvedReviews: ProductReview[] = snapshot.docs.flatMap((doc) => {
     const data = doc.data();
     const rating = Number(data.rating);
     if (data.status !== "approved" || !Number.isInteger(rating) || rating < 1 || rating > 5) return [];
@@ -33,11 +33,13 @@ export async function getApprovedProductReviews(productSlug: string): Promise<Pr
       verifiedPurchase: data.verifiedPurchase === true,
       createdAt: dateToIso(data.createdAt),
     }];
-  }).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).slice(0, 50);
+  }).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 
-  const averageRating = reviews.length
-    ? Number((reviews.reduce((total, review) => total + review.rating, 0) / reviews.length).toFixed(2))
+  const averageRating = approvedReviews.length
+    ? Number((approvedReviews.reduce((total, review) => total + review.rating, 0) / approvedReviews.length).toFixed(2))
     : 0;
+  const reviewCount = approvedReviews.length;
+  const reviews = approvedReviews.slice(0, 50);
 
   return { reviews, averageRating, reviewCount: reviews.length };
 }
