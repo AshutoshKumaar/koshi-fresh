@@ -83,7 +83,7 @@ export default function ContactPage() {
                     <Camera className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Camera</span>
+                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Instagram</span>
                     <a href="https://www.instagram.com/koshi3550/" target="_blank" rel="noopener noreferrer" className="text-stone text-sm font-light hover:text-forest transition-colors">@koshi3550</a>
                   </div>
                 </div>
