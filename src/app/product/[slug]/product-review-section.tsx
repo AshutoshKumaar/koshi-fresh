@@ -97,7 +97,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-forest">Customer feedback</p>
           <h2 id="product-reviews-heading" className="mt-1 font-serif text-2xl font-bold text-obsidian">Customer Reviews</h2>
-          <p className="mt-1 text-sm text-stone">Reviews from customers whose orders were delivered.</p>
+          <p className="mt-1 text-sm text-stone">Share your experience with this product.</p>
         </div>
         <div className="min-w-28 text-right">
           {reviewCount > 0 ? (
@@ -117,7 +117,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
         <div>
           <h3 className="font-serif text-lg font-bold text-obsidian">What customers say</h3>
           {reviews.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-ivory/60 p-4 text-sm text-stone">No approved reviews yet. Delivered customers can be the first to share their experience.</p>
+            <p className="mt-3 rounded-xl bg-ivory/60 p-4 text-sm text-stone">No approved reviews yet. Be the first to share your experience.</p>
           ) : (
             <div className="mt-3 divide-y divide-sand/60">
               {reviews.map((review) => (
@@ -142,7 +142,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
 
         <div className="rounded-2xl border border-sand/60 bg-ivory/40 p-4 sm:p-5">
           <h3 className="font-serif text-lg font-bold text-obsidian">Write a Review</h3>
-          <p className="mt-1 text-xs leading-5 text-stone">Only customers with a delivered order for this product can submit a review.</p>
+          <p className="mt-1 text-xs leading-5 text-stone">You can review this product without placing an order. Reviews are checked before publishing.</p>
 
           {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
           {eligibilityError && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{eligibilityError}</p>}
@@ -151,7 +151,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
             <p className="mt-4 text-sm text-stone">Checking your review eligibility…</p>
           ) : !user ? (
             <div className="mt-4">
-              <p className="text-sm text-stone">Sign in with the account used to place your order to write a review.</p>
+              <p className="text-sm text-stone">Sign in to share your review. You do not need to have purchased or received the product.</p>
               <Link href={`/login?redirect=${encodeURIComponent(`/product/${productSlug}#reviews`)}`} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-forest px-5 text-sm font-bold text-white hover:bg-forest-light">Sign in to review</Link>
             </div>
           ) : hasReviewed ? (
@@ -187,7 +187,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
             </form>
           ) : (
             <p className="mt-4 rounded-xl border border-sand/70 bg-white p-3 text-sm leading-6 text-stone">
-              {eligibilityError ? "We could not verify your purchase right now. Please refresh and try again." : "A review option becomes available after this product has been delivered to your account."}
+              {eligibilityError ? "Review submission is temporarily unavailable. Please refresh and try again." : "Review submission is currently unavailable. Please refresh the page and try again."}
             </p>
           )}
         </div>
