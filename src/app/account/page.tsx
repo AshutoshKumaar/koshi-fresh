@@ -128,13 +128,13 @@ export default function AccountPage() {
               </div>
             </div>
 
-            {/* Sourcing Guarantee Box */}
+            {/* Product information and support */}
             <div className="p-4 rounded-2xl bg-forest/5 border border-forest/15 flex items-start gap-3">
               <ShieldCheck className="h-5 w-5 text-forest shrink-0 mt-0.5" />
               <div className="text-xs font-sans">
-                <span className="font-bold text-forest block mb-0.5">100% Sourcing Authenticity</span>
+                <span className="font-bold text-forest block mb-0.5">Product Information & Support</span>
                 <p className="text-stone/80 font-light leading-relaxed">
-                  Direct wetland harvesting in Mithilanchal. All batches are NABL lab tested and chemical-free.
+                  Check each product page and pack label for product-specific details. For order or product help, contact RENUKA Enterprises at +91 70796 66741.
                 </p>
               </div>
             </div>
