@@ -116,7 +116,6 @@ export async function POST(request: Request, context: RouteContext) {
     const db = getAdminDb();
     const reviewRef = db.collection("productReviews").doc(reviewDocumentId(slug, uid));
     const customer = record(order.customer);
-    const auditRef = db.collection("adminAuditLogs").doc();
     let created = false;
 
     await db.runTransaction(async (transaction) => {
@@ -142,14 +141,6 @@ export async function POST(request: Request, context: RouteContext) {
 
       if (existing.exists) transaction.set(reviewRef, reviewData, { merge: true });
       else transaction.create(reviewRef, reviewData);
-      transaction.create(auditRef, {
-        entity: "productReview",
-        action: existing.exists ? "resubmit" : "submit",
-        actorUid: uid,
-        reviewId: reviewRef.id,
-        productSlug: slug,
-        occurredAt: timestamp,
-      });
       created = !existing.exists;
     });
 
