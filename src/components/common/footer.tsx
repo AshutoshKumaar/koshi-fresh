@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Instagram, MapPin, Phone } from "lucide-react";
+import { Camera, MapPin, Phone } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
 export function Footer() {
@@ -36,7 +36,7 @@ export function Footer() {
                   <Phone className="h-4 w-4" /> +91 70796 66741
                 </a>
                 <a href="https://www.instagram.com/koshi3550/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-gold-light transition-colors">
-                  <Instagram className="h-4 w-4" /> @koshi3550
+                  <Camera className="h-4 w-4" /> @koshi3550
                 </a>
               </div>
               <p className="flex items-start gap-2 text-xs leading-relaxed text-ivory/70">
