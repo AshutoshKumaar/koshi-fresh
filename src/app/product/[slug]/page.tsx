@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
 import { inventoryStatus } from "@/lib/inventory-status.mjs";
 import { productStructuredData } from "@/lib/product-jsonld.mjs";
+import { getApprovedProductReviews } from "@/lib/product-reviews";
 
 export const dynamic = "force-dynamic";
 
@@ -59,10 +60,11 @@ export default async function ProductPage({ params }: RouteProps) {
       product.variants.forEach((variant) => { serverAvailability[variant.id] = "unverified"; });
     }
   }
-  const structuredData = productStructuredData(product, serverAvailability, siteUrl);
+  const reviewSummary = await getApprovedProductReviews(product.slug).catch(() => ({ reviews: [], averageRating: 0, reviewCount: 0 }));
+  const structuredData = productStructuredData(product, serverAvailability, siteUrl, reviewSummary.reviews);
 
   return <>
     {structuredData && product.catalogStatus !== "review" && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />}
-    <ProductDetailClient product={product} initialAvailability={serverAvailability} />
+    <ProductDetailClient product={product} initialAvailability={serverAvailability} initialReviews={reviewSummary.reviews} initialAverageRating={reviewSummary.averageRating} initialReviewCount={reviewSummary.reviewCount} />
   </>;
 }
