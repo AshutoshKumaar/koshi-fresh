@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { Mail, Phone, Send, ShieldCheck, Clock } from "lucide-react";
+import { Mail, Phone, Send, ShieldCheck, Camera, MapPin, Building2 } from "lucide-react";
 import { useCatalog } from "@/context/catalog-context";
 
 export default function ContactPage() {
@@ -41,7 +41,7 @@ export default function ContactPage() {
               Get in Touch with Koshi Fresh
             </h1>
             <p className="text-ivory/80 text-base sm:text-lg font-light leading-relaxed max-w-2xl mx-auto">
-              Have questions about order tracking, bulk corporate gifting, or farm sourcing? Send us a message and we will reply promptly.
+              Have a question about a product, order, delivery, or bulk enquiry? Call or email our customer support team using the details below.
             </p>
           </div>
         </Container>
@@ -73,22 +73,57 @@ export default function ContactPage() {
                     <Phone className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Customer Care Hotline</span>
-                    <span className="text-stone text-sm font-light">Email support for order and product questions.</span>
+                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Customer Care Phone</span>
+                    <a href="tel:+917079666741" className="text-stone text-sm font-light hover:text-forest transition-colors">+91 70796 66741</a>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-4">
                   <div className="p-3 bg-forest/10 rounded-xl text-forest shrink-0">
-                    <Clock className="h-5 w-5" />
+                    <Camera className="h-5 w-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Working Hours</span>
-                    <span className="text-stone text-sm font-light">Monday – Saturday: 9:00 AM – 7:00 PM IST</span>
+                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Instagram</span>
+                    <a href="https://www.instagram.com/koshi3550/" target="_blank" rel="noopener noreferrer" className="text-stone text-sm font-light hover:text-forest transition-colors">@koshi3550</a>
                   </div>
                 </div>
 
+                <div className="flex items-start gap-4">
+                  <div className="p-3 bg-forest/10 rounded-xl text-forest shrink-0">
+                    <MapPin className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-sans font-bold text-obsidian uppercase tracking-wider block">Business Address</span>
+                    <address className="not-italic text-stone text-sm font-light leading-relaxed">
+                      Prem Nagar, Anathalay Road,<br />
+                      Katihar Sadar, Katihar,<br />
+                      Bihar – 854105, India
+                    </address>
+                  </div>
+                </div>
               </div>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-sand/60 p-6 sm:p-8 shadow-premium-sm space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-forest/10 rounded-xl text-forest">
+                  <Building2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-xl font-bold text-obsidian">Business Information</h2>
+                  <p className="text-xs text-stone">Details for customer reference</p>
+                </div>
+              </div>
+              <dl className="space-y-3 text-sm">
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-stone">Business Name</dt><dd className="mt-0.5 font-semibold text-obsidian">RENUKA Enterprises</dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-stone">Brand</dt><dd className="mt-0.5 text-obsidian">Koshi Fresh</dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-stone">FSSAI License No.</dt><dd className="mt-0.5 font-mono text-obsidian">20425351000667</dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-stone">GSTIN</dt><dd className="mt-0.5 font-mono text-obsidian">10KIXPK8621L1ZK</dd></div>
+                <div><dt className="text-xs font-semibold uppercase tracking-wide text-stone">Udyam Registration No.</dt><dd className="mt-0.5 font-mono text-obsidian">UDYAM-BR-16-0017639</dd></div>
+              </dl>
+              <p className="border-t border-sand/60 pt-3 text-xs leading-relaxed text-stone">
+                We publish these details so customers can identify the business operating this store. For product-specific ingredients, allergen information, pack size, and availability, please check the relevant product listing and product label.
+              </p>
             </div>
 
             {/* Corporate Gifting Callout */}
@@ -98,7 +133,7 @@ export default function ContactPage() {
               </span>
               <h3 className="font-serif text-xl font-bold">Custom Gifting Orders</h3>
               <p className="text-ivory/80 text-xs font-light leading-relaxed">
-                Looking for customized health hampers for employee gifting or wedding favors? Email us at <strong className="text-gold-light">corporate@koshifresh.com</strong>.
+                For corporate gifting, bulk, or wholesale enquiries, please contact us at <strong className="text-gold-light">{settings.supportEmail}</strong> or call <strong className="text-gold-light">+91 70796 66741</strong>.
               </p>
             </div>
           </div>
@@ -113,7 +148,7 @@ export default function ContactPage() {
                   </div>
                   <h3 className="font-serif text-2xl font-bold text-obsidian">Thank You!</h3>
                   <p className="text-stone text-sm font-light max-w-sm mx-auto">
-                    Your email app should open with this message prepared. Send it there to contact support. If it did not open, email support@koshifresh.com directly.
+                    Your email app should open with this message prepared. Send it there to contact support. If it did not open, email {settings.supportEmail} directly.
                   </p>
                   <button
                     onClick={() => setIsSubmitted(false)}

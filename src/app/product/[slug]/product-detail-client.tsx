@@ -200,8 +200,8 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
                   </Button>
                 </div>
                 {!isMadhur && !isMadhuban && !isKrishnaMakhana && <div className="pt-2 border-t border-sand/50 flex flex-wrap gap-2">
-                  {product.brand !== "Koshi Fresh" && <TrustBadge>NABL Lab Tested</TrustBadge>}
-                  <DeliveryBadge>Free Delivery Across India</DeliveryBadge>
+                  <TrustBadge>Check product details</TrustBadge>
+                  <DeliveryBadge>Shipping options at checkout</DeliveryBadge>
                 </div>}
               </div>
               {isMadhuban && selectedVariant && <div className="grid grid-cols-2 gap-3 rounded-xl border border-sand/60 bg-ivory/50 p-3 text-xs">

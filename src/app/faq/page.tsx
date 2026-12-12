@@ -10,28 +10,28 @@ export default function FAQPage() {
 
   const faqs = [
     {
-      question: "Where is Koshi Fresh Makhana sourced from?",
-      answer: "All our foxnuts (Makhana) are harvested directly from wetland farming cooperatives in Madhubani and Darbhanga in Mithilanchal, Bihar — the global home of premium jumbo foxnuts."
+      question: "Who operates Koshi Fresh?",
+      answer: "Koshi Fresh is an online food and pantry-products brand operated by RENUKA Enterprises. The business address is Prem Nagar, Anathalay Road, Katihar Sadar, Katihar, Bihar – 854105, India. You can find the phone number and business registration details on our Contact page."
     },
     {
-      question: "What does 9mm+ Jumbo Grade mean?",
-      answer: "9mm+ refers to the seed diameter after popping. Only the top 5% largest, fluffiest, and crunchiest seeds meet this grade standard, offering superior texture and nutrient retention."
+      question: "How do I choose a makhana grade or pack size?",
+      answer: "Please check the individual product listing for the grade, available pack sizes, price, and current availability. Options can vary by product and may change as listings are updated."
     },
     {
-      question: "Are your products lab-tested for pesticides?",
-      answer: "Yes, every batch undergoes mandatory NABL-certified laboratory testing for pesticide residue, heavy metal safety, and moisture standards prior to packaging."
+      question: "Are all products lab-tested?",
+      answer: "We do not make a blanket lab-testing claim for every product or batch. Where a test report is available for a specific product or batch, contact customer support to ask about the relevant documentation before ordering."
     },
     {
-      question: "What is your standard delivery timeline?",
-      answer: "Orders are dispatched within 24 hours. Express shipping delivers across major metro cities in 2-4 business days, and rest of India within 4-6 business days."
+      question: "How long will my order take to arrive?",
+      answer: "Delivery timelines can vary by destination, courier serviceability, and order status. Please use the delivery estimate shown for your order where available and check your order-tracking updates for the latest information."
     },
     {
-      question: "How should I store raw & roasted makhana?",
-      answer: "Store in a cool, dry place away from direct sunlight. Once opened, transfer into an airtight container to preserve crispness and natural flavor."
+      question: "How should I store raw and roasted makhana?",
+      answer: "Store makhana in a cool, dry place away from direct sunlight. After opening, keep it in an airtight container and follow any storage instructions printed on the pack."
     },
     {
-      question: "Do you offer corporate or bulk wholesale pricing?",
-      answer: "Yes! We cater to corporate gifting and bulk distributor inquiries. Please contact us via VIP Circle Access or email support@koshifresh.com."
+      question: "How can I ask about bulk or corporate orders?",
+      answer: "For bulk, wholesale, or corporate enquiries, contact our team using the phone number or email address shown on the Contact page."
     }
   ];
 
@@ -47,7 +47,7 @@ export default function FAQPage() {
               Frequently Asked Questions
             </h1>
             <p className="text-ivory/80 text-sm font-light">
-              Got questions about sourcing, shipping, or lab certifications? We have got answers.
+              Find answers about our business, product listings, orders, and delivery. Contact our team if you need more information.
             </p>
           </div>
         </Container>
@@ -86,10 +86,10 @@ export default function FAQPage() {
           <PhoneCall className="h-6 w-6 text-forest mx-auto" />
           <h3 className="font-serif text-lg font-bold text-obsidian">Still have questions?</h3>
           <p className="text-stone text-xs font-light">
-            Our support team is available Monday to Saturday, 9 AM – 7 PM IST.
+            Call our customer care team at <a href="tel:+917079666741" className="font-semibold text-forest">+91 70796 66741</a> or use the Contact page.
           </p>
           <Link
-            href="/#contact"
+            href="/contact"
             className="inline-block px-5 py-2 bg-forest text-white text-xs font-sans font-bold rounded-xl hover:bg-forest-light transition-colors"
           >
             Contact Customer Care

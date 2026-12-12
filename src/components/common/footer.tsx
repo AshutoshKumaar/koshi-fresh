@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Heart } from "lucide-react";
+import { Camera, MapPin, Phone } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
 export function Footer() {
@@ -26,9 +26,24 @@ export function Footer() {
                 className="h-auto w-full object-contain"
               />
             </Link>
-            <p className="text-sm font-light text-ivory/80 leading-relaxed max-w-md">
-              Explore raw and roasted makhana, makhana flour and powder, and other products listed in our shop.
-            </p>
+            <div className="max-w-md space-y-3">
+              <p className="text-sm font-light text-ivory/80 leading-relaxed">
+                Koshi Fresh is an online food and pantry-products brand operated by RENUKA Enterprises in Katihar, Bihar. Check individual product pages for current product information, pack options, prices, and availability.
+              </p>
+              <p className="text-sm font-semibold text-ivory">Business: RENUKA Enterprises</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-ivory/80">
+                <a href="tel:+917079666741" className="inline-flex items-center gap-2 hover:text-gold-light transition-colors">
+                  <Phone className="h-4 w-4" /> +91 70796 66741
+                </a>
+                <a href="https://www.instagram.com/koshi3550/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-gold-light transition-colors">
+                  <Camera className="h-4 w-4" /> @koshi3550
+                </a>
+              </div>
+              <p className="flex items-start gap-2 text-xs leading-relaxed text-ivory/70">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                Prem Nagar, Anathalay Road, Katihar Sadar, Katihar, Bihar – 854105, India
+              </p>
+            </div>
           </div>
 
           {/* Column 2: Navigation Links */}
@@ -40,9 +55,9 @@ export function Footer() {
               <ul className="space-y-2.5 text-sm font-light text-ivory/80">
                 <li><Link href="/shop" className="hover:text-gold-light transition-colors">Shop All Products</Link></li>
                 <li><Link href="/#categories" className="hover:text-gold-light transition-colors">Featured Categories</Link></li>
-                <li><Link href="/#comparison" className="hover:text-gold-light transition-colors">Clinical Breakdown</Link></li>
+                <li><Link href="/#comparison" className="hover:text-gold-light transition-colors">Product Comparisons</Link></li>
                 <li><Link href="/#benefits" className="hover:text-gold-light transition-colors">Health Benefits</Link></li>
-                <li><Link href="/#story" className="hover:text-gold-light transition-colors">Sourcing Heritage</Link></li>
+                <li><Link href="/#story" className="hover:text-gold-light transition-colors">About Koshi Fresh</Link></li>
               </ul>
             </div>
 
@@ -51,8 +66,8 @@ export function Footer() {
                 Customer Care
               </h4>
               <ul className="space-y-2.5 text-sm font-light text-ivory/80">
-                <li><Link href="/about" className="hover:text-gold-light transition-colors">Our Story & Farm Co-ops</Link></li>
-                <li><Link href="/#contact" className="hover:text-gold-light transition-colors">VIP Circle Access</Link></li>
+                <li><Link href="/about" className="hover:text-gold-light transition-colors">About Koshi Fresh</Link></li>
+                <li><Link href="/contact" className="hover:text-gold-light transition-colors">Contact Support</Link></li>
                 <li><Link href="/faq" className="hover:text-gold-light transition-colors">Shipping & Delivery FAQ</Link></li>
                 <li><Link href="/privacy" className="hover:text-gold-light transition-colors">Privacy & Terms</Link></li>
               </ul>
@@ -66,9 +81,9 @@ export function Footer() {
         <div className="flex flex-col items-center justify-between gap-4 text-center text-xs font-light text-ivory/60 sm:flex-row sm:text-left">
           <span>&copy; {new Date().getFullYear()} Koshi Fresh. All rights reserved.</span>
           <div className="flex w-full flex-col items-center gap-2 sm:w-auto sm:flex-row sm:gap-6">
-            <span className="text-center">Harvested in Mithilanchal, Bihar</span>
+            <span className="text-center">Based in Katihar, Bihar, India</span>
             <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-center font-medium text-gold-light">
-              Crafted with <Heart className="h-3 w-3 fill-gold text-gold" /> for Health
+              Made with care
             </span>
           </div>
         </div>
