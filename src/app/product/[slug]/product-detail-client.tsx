@@ -8,6 +8,8 @@ import { Container } from "@/components/ui/container";
 import { MADHUBAN_LEGAL_DETAILS } from "@/data/products";
 import { useCatalog } from "@/context/catalog-context";
 import type { Product } from "@/types/shop";
+import type { ProductReview } from "@/types/product-review";
+import { ProductReviewSection } from "./product-review-section";
 import { Price } from "@/features/shop/components/price";
 import { Rating } from "@/features/shop/components/rating";
 import { VariantSelector } from "@/features/shop/components/variant-selector";
@@ -21,7 +23,7 @@ import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
-export default function ProductDetailPage({ product: initialProduct, initialAvailability }: { product: Product; initialAvailability: Record<string, InventoryAvailability> }) {
+export default function ProductDetailPage({ product: initialProduct, initialAvailability, initialReviews, initialAverageRating, initialReviewCount }: { product: Product; initialAvailability: Record<string, InventoryAvailability>; initialReviews: ProductReview[]; initialAverageRating: number; initialReviewCount: number }) {
   const params = useParams();
   const router = useRouter();
   const slug = params?.slug as string;
@@ -167,7 +169,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
                   {product.category === "flour" ? "Flour" : product.category === "chocolate" ? "Chocolate" : product.category === "dry-fruits" ? "Dry Fruits" : "Makhana"}
                 </span>
                 <h1 className="font-serif text-2xl sm:text-4xl font-bold text-obsidian tracking-tight mb-1">{product.name}</h1>
-                {product.reviewsCount > 0 && <div className="mb-2"><Rating rating={product.rating} reviewsCount={product.reviewsCount} /></div>}
+                {initialReviewCount > 0 && <div className="mb-2"><Rating rating={initialAverageRating} reviewsCount={initialReviewCount} /></div>}
                 <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-forest">Brand: {product.brand} <span className="font-normal normal-case tracking-normal text-stone">· Sold by {product.seller}</span></p>
               </div>
 
@@ -294,6 +296,8 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
             </div>
           )}
         </div>
+
+        <ProductReviewSection productSlug={product.slug} initialReviews={initialReviews} initialAverageRating={initialAverageRating} initialReviewCount={initialReviewCount} />
 
         {/* Recommended Products */}
         <div>
