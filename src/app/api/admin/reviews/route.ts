@@ -45,8 +45,8 @@ export async function PATCH(request: Request) {
     const admin = await requireAdmin(request);
     const input = await request.json().catch(() => null) as { reviewId?: unknown; status?: unknown } | null;
     const reviewId = typeof input?.reviewId === "string" ? input.reviewId : "";
-    const status = input?.status;
-    if (!/^[a-f0-9]{64}$/.test(reviewId) || !["approved", "rejected"].includes(String(status))) {
+    const status = input?.status === "approved" || input?.status === "rejected" ? input.status : null;
+    if (!/^[a-f0-9]{64}$/.test(reviewId) || !status) {
       return NextResponse.json({ success: false, message: "Choose a valid review and moderation action." }, { status: 400 });
     }
 
