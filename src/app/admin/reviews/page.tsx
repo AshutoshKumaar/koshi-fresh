@@ -80,7 +80,7 @@ export default function AdminReviewsPage() {
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-forest">Koshi Fresh · Storefront quality</p>
               <h1 className="mt-2 font-serif text-3xl font-bold text-obsidian sm:text-4xl">Product reviews</h1>
-              <p className="mt-2 text-sm text-stone">Only verified delivered-order reviews enter this approval queue.</p>
+              <p className="mt-2 text-sm text-stone">All signed-in customers can submit reviews, whether or not they placed an order.</p>
             </div>
             <button type="button" onClick={() => void loadReviews()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand bg-white px-4 text-sm font-semibold text-forest disabled:opacity-50">
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
@@ -112,7 +112,7 @@ export default function AdminReviewsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <Link href={`/product/${review.productSlug}`} target="_blank" className="font-serif text-lg font-bold text-forest hover:underline">{review.productName}</Link>
-                      <p className="mt-1 text-xs text-stone">{review.reviewerName} · {dateLabel(review.createdAt)} · Verified delivered order</p>
+                      <p className="mt-1 text-xs text-stone">{review.reviewerName} · {dateLabel(review.createdAt)} · {review.verifiedPurchase ? "Verified purchase" : "Customer review"}</p>
                     </div>
                     <div className="inline-flex items-center gap-1 text-sm font-bold text-amber-600" aria-label={`${review.rating} out of 5 stars`}>
                       {Array.from({ length: 5 }, (_, index) => <Star key={index} className={`h-4 w-4 ${index < review.rating ? "fill-current" : "text-stone/25"}`} />)}
