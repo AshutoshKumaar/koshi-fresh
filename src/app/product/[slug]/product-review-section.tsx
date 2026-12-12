@@ -39,7 +39,7 @@ export function ProductReviewSection({ productSlug, initialReviews, initialAvera
     setEligibilityLoading(true);
     setEligibilityError("");
     try {
-      const headers: HeadersInit = {};
+      const headers: Record<string, string> = {};
       if (user) headers.Authorization = `Bearer ${await user.getIdToken()}`;
       const response = await fetch(`/api/products/${encodeURIComponent(productSlug)}/reviews`, {
         headers,
