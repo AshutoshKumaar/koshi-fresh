@@ -166,7 +166,7 @@ export default async function HomePage() {
   <Container>
     <h2 className="font-section-title text-2xl font-bold text-white sm:text-4xl">Questions about a product or order?</h2>
     <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-ivory/90 sm:text-base">Contact Koshi Fresh support for help with product details, delivery, or order tracking.</p>
-    <Link href="/contact" className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-gold px-7 text-sm font-bold text-obsidian shadow-premium-md transition-colors hover:bg-gold-light">Contact Us</Link>
+    <div className="mt-6 flex flex-wrap justify-center gap-3"><Link href="/contact" className="inline-flex h-12 items-center justify-center rounded-xl bg-gold px-7 text-sm font-bold text-obsidian shadow-premium-md transition-colors hover:bg-gold-light">Contact Us</Link><Link href="/wholesale-makhana" className="inline-flex h-12 items-center justify-center rounded-xl border border-white/40 px-7 text-sm font-bold text-white transition-colors hover:bg-white/10">Wholesale & Bulk Orders</Link></div>
   </Container>
 </section>
     </div>
