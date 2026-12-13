@@ -65,8 +65,7 @@ export default function WholesaleMakhanaPage() {
           <h2 className="font-serif text-2xl font-bold text-obsidian sm:text-3xl">Request a wholesale quotation</h2>
           <p className="mt-3 text-sm leading-7 text-stone">
             To help us respond accurately, include the product or grade you are interested in, approximate quantity,
-            preferred pack format (if any), and delivery city or PIN code. Minimum order quantity, availability,
-            packaging and rates are confirmed individually and may vary by product and order.
+            preferred pack format (if any), and delivery city or PIN code. Wholesale enquiries start from 10 kg. Product availability, packaging options and final rates are confirmed individually and may vary by product and destination.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-forest px-5 py-3 text-sm font-bold text-white hover:bg-forest-light">
