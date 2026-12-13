@@ -4,7 +4,7 @@ import { getStorefrontProducts } from "@/lib/catalog";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
 const staticPaths = [
-  "", "/shop", "/categories", "/about", "/contact", "/faq", "/privacy", "/health-benefits", "/recipes",
+  "", "/shop", "/categories", "/about", "/contact", "/faq", "/privacy", "/health-benefits", "/recipes", "/wholesale-makhana",
   "/shop/flour", "/shop/makhana", "/shop/all-brands-makhana", "/shop/koshi-fresh",
   "/shop/madhur-phool-makhana", "/shop/krishna-phool-makhana", "/shop/madhuban-phool-makhana",
 ];

@@ -22,14 +22,14 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com"),
-  title: "Koshi Fresh | Premium Healthy Foods & Organic Makhana",
-  description: "Browse makhana grades, raw and roasted products, flour, powder, and other products listed by Koshi Fresh.",
+  title: "Buy Makhana Online | Raw, Roasted & Makhana Powder | Koshi Fresh",
+  description: "Buy makhana online from Koshi Fresh. Explore raw and roasted makhana, graded phool makhana, makhana flour and powder. Compare pack sizes, prices and availability.",
   openGraph: {
     type: "website",
     siteName: "Koshi Fresh",
     locale: "en_IN",
-    title: "Koshi Fresh | Premium Makhana and Pantry Products",
-    description: "Browse makhana grades, raw and roasted products, flour, powder, and other products listed by Koshi Fresh.",
+    title: "Buy Makhana Online | Koshi Fresh",
+    description: "Shop raw and roasted makhana, graded phool makhana, flour and powder. Check product details, pack sizes and availability at Koshi Fresh.",
     images: [{ url: "/hero-makhana-bowl.jpg", alt: "Makhana from the Koshi Fresh catalog" }],
   },
   twitter: {
