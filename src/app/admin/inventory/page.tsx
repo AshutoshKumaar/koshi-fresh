@@ -114,7 +114,7 @@ export default function AdminInventoryPage() {
     const quantity = Number(bulkQuantity);
     const reason = bulkReason.trim();
     const targetRows = bulkScope === "filtered" ? filteredRows : rows;
-    if (!/^\\d+$/.test(bulkQuantity) || !Number.isSafeInteger(quantity) || quantity < 0) {
+    if (!/^\d+$/.test(bulkQuantity) || !Number.isSafeInteger(quantity) || quantity < 0) {
       setError("Enter a valid non-negative whole-unit physical count.");
       return;
     }
