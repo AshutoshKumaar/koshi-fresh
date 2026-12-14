@@ -7,6 +7,7 @@ import { validateProductVariantSet } from "../src/lib/product-admin-rules.mjs";
 import { productStructuredData } from "../src/lib/product-jsonld.mjs";
 import { compareLiveToApproved, restoreApprovedReportForHash, sha256, verifyApproval } from "../scripts/catalog-migration-rules.mjs";
 import { LEGACY_COUPON_DEFAULTS, evaluateLegacyPromotion, legacyDiscountAmount, validateLegacyPromotion } from "../src/lib/legacy-coupon-rules.mjs";
+import { findManagedCouponDocument } from "../src/lib/coupon-document-lookup.mjs";
 
 const now = new Date("2026-12-09T00:00:00.000Z");
 const coupon = (overrides = {}) => ({
@@ -162,4 +163,60 @@ test("legacy promotion admin override can deactivate without creating a managed 
   assert.equal(legacyDiscountAmount(promotion, 500), 0);
   assert.deepEqual(evaluateLegacyPromotion(promotion, 500), { code: "", amount: 0 });
   assert.throws(() => validateLegacyPromotion("NEW15", { active: true, discountType: "percentage", discountValue: 15, minimumCartValue: 0, maximumDiscount: null }), /Unknown legacy/);
+});
+
+
+function mockCouponCollection(records) {
+  const snapshots = records.map(({ id, ...data }) => ({
+    id,
+    exists: true,
+    ref: { id },
+    data: () => data,
+  }));
+  return {
+    doc(id) {
+      return { get: async () => snapshots.find((snapshot) => snapshot.id === id) ?? { exists: false } };
+    },
+    where(field, operator, value) {
+      assert.equal(field, "code");
+      assert.equal(operator, "==");
+      return {
+        limit(count) {
+          return {
+            get: async () => {
+              const docs = snapshots.filter((snapshot) => snapshot.data()[field] === value).slice(0, count);
+              return { docs, size: docs.length };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test("managed coupon lookup falls back to its code field when the Firestore document ID differs", async () => {
+  const collection = mockCouponCollection([{ id: "auto-generated-id", code: "APOORVA", active: true }]);
+  const result = await findManagedCouponDocument(collection, "APOORVA");
+  assert.equal(result.id, "auto-generated-id");
+  assert.equal(result.data().code, "APOORVA");
+});
+
+test("managed coupon lookup prefers the canonical code document ID", async () => {
+  const collection = mockCouponCollection([
+    { id: "APOORVA", code: "APOORVA", active: true },
+    { id: "old-duplicate", code: "APOORVA", active: false },
+  ]);
+  const result = await findManagedCouponDocument(collection, "APOORVA");
+  assert.equal(result.id, "APOORVA");
+});
+
+test("managed coupon lookup refuses ambiguous duplicate code-field records", async () => {
+  const collection = mockCouponCollection([
+    { id: "old-1", code: "APOORVA" },
+    { id: "old-2", code: "APOORVA" },
+  ]);
+  await assert.rejects(
+    () => findManagedCouponDocument(collection, "APOORVA"),
+    /Multiple managed coupons use code APOORVA/
+  );
 });
