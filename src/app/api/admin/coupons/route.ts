@@ -4,6 +4,7 @@ import { getCatalogProducts } from "@/lib/catalog";
 import { AdminAccessError, requireAdmin } from "@/lib/admin-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { LEGACY_COUPON_DEFAULTS, validateLegacyPromotion } from "@/lib/legacy-coupon-rules.mjs";
+import { findManagedCouponDocument } from "@/lib/coupon-document-lookup.mjs";
 
 export const runtime = "nodejs";
 const CODE = /^[A-Z0-9][A-Z0-9_-]{2,23}$/;
@@ -48,8 +49,8 @@ export async function GET(request: Request) {
       }
       // Load the coupon independently from redemption history. An unavailable
       // history index must never prevent an Admin from opening/updating the coupon.
-      const coupon = await db.collection("coupons").doc(code).get();
-      if (!coupon.exists) return NextResponse.json({ success: false, message: "Coupon not found." }, { status: 404 });
+      const coupon = await findManagedCouponDocument(db.collection("coupons"), code);
+      if (!coupon) return NextResponse.json({ success: false, message: "Coupon not found." }, { status: 404 });
 
       let usage: Array<Record<string, unknown>> = [];
       try {
@@ -136,7 +137,11 @@ export async function PUT(request: Request) {
     const brandSet = new Set(catalog.map((product) => product.brand));
     const skuSet = new Set(catalog.flatMap((product) => product.variants.map((variant) => variant.id)));
     if (coupon.productSlugs.some((slug) => !slugSet.has(slug)) || coupon.brands.some((brand) => !brandSet.has(brand)) || coupon.skus.some((sku) => !skuSet.has(sku))) throw new Error("Coupon restrictions must reference existing catalog products, brands, or SKUs.");
-    const ref = db.collection("coupons").doc(coupon.code);
+    // Older managed coupon records may have auto-generated Firestore IDs.
+    // Resolve by the exact code field as a fallback, then update the original document.
+    const existingCoupon = await findManagedCouponDocument(db.collection("coupons"), coupon.code);
+    if (!existingCoupon) throw new Error("Coupon not found.");
+    const ref = existingCoupon.ref;
     const auditRef = db.collection("adminAuditLogs").doc();
     await db.runTransaction(async (transaction) => {
       const existing = await transaction.get(ref);
