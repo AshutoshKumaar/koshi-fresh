@@ -11,6 +11,7 @@ import { expiryDate } from "@/lib/razorpay";
 import { createOrderOnceInTransaction } from "@/lib/order-create-once.mjs";
 import { COD_CONFIRMATION_TTL_MS } from "@/lib/order-lifecycle.mjs";
 import { getPublicStoreSettings } from "@/lib/catalog";
+import { findManagedCouponDocument } from "@/lib/coupon-document-lookup.mjs";
 
 export const runtime = "nodejs";
 
@@ -226,7 +227,11 @@ export async function POST(request: Request) {
       };
     }
     if (discount.code && !["KOSHI15", "FIRST15"].includes(discount.code)) {
-      const couponRef = adminDb.collection("coupons").doc(discount.code);
+      // Use the same code-field fallback as checkout validation. Older managed
+      // coupons can have auto-generated Firestore IDs instead of their code as ID.
+      const couponSnapshot = await findManagedCouponDocument(adminDb.collection("coupons"), discount.code);
+      if (!couponSnapshot) return errorResponse("This coupon is no longer available. Please refresh checkout and try again.", 409);
+      const couponRef = couponSnapshot.ref;
       const customerRef = adminDb.collection("couponRedemptions").doc(`${discount.code}_${decoded.uid}`);
       const usageRef = adminDb.collection("couponUsage").doc(orderId);
       const ordersQuery = adminDb.collection("orders").where("userId", "==", decoded.uid).limit(1);
@@ -234,12 +239,10 @@ export async function POST(request: Request) {
       const claim: CouponClaim = {
         kind: "managed",
         code: discount.code, amount: discount.amount, couponRef, customerRef, usageRef, ordersQuery,
-        coupon: { firstOrderOnly: false },
+        coupon: { firstOrderOnly: couponSnapshot.get("firstOrderOnly") === true },
         evaluate: (stored: Record<string, unknown>, priorUses = 0, customerHasPriorOrders = false) => evaluateCoupon({ ...stored, code: discount.code, startsAt: (stored.startsAt as { toDate?: () => Date })?.toDate?.() ?? stored.startsAt, expiresAt: (stored.expiresAt as { toDate?: () => Date })?.toDate?.() ?? stored.expiresAt, customerHasPriorOrders }, { subtotal, items, priorUses }),
       };
       couponClaim = claim;
-      const couponSnapshot = await couponRef.get();
-      claim.coupon.firstOrderOnly = couponSnapshot.get("firstOrderOnly") === true;
     }
     const claimedOrderId = await adminDb.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
       requestRef: finalRequestRef, orderRef, orderId, userId: decoded.uid, orderData,

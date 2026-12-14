@@ -1,5 +1,6 @@
 import "server-only";
 import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { findManagedCouponDocument } from "@/lib/coupon-document-lookup.mjs";
 
 export type PaymentMethod = "upi" | "cod" | "card";
 export interface RequestedCartItem { slug: string; variantId: string; quantity: number }
@@ -75,8 +76,8 @@ export async function getCouponDiscount(
   const code = couponValue.trim().toUpperCase();
   const { getAdminDb } = await import("@/lib/firebase-admin");
   const { evaluateCoupon } = await import("@/lib/coupon-rules.mjs");
-  const snapshot = await getAdminDb().collection("coupons").doc(code).get();
-  if (!snapshot.exists) return { code: "", amount: 0, reason: "not_found" };
+  const snapshot = await findManagedCouponDocument(getAdminDb().collection("coupons"), code);
+  if (!snapshot) return { code: "", amount: 0, reason: "not_found" };
   const data = snapshot.data() ?? {};
   const coupon = { ...data, code, startsAt: data.startsAt?.toDate?.() ?? data.startsAt, expiresAt: data.expiresAt?.toDate?.() ?? data.expiresAt };
   const [usage, orderCount] = await Promise.all([
