@@ -2,7 +2,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { getPublicStoreSettings, getStorefrontProducts } from "@/lib/catalog";
-import { getInitialInventoryAvailability } from "@/lib/server-inventory-availability";
 
 // Feature Components
 import { Hero } from "@/features/home/components/hero";
@@ -20,7 +19,6 @@ import { Section } from "@/components/ui/section";
 
 export default async function HomePage() {
   const [storefrontProducts, settings] = await Promise.all([getStorefrontProducts(), getPublicStoreSettings()]);
-  const initialAvailability = await getInitialInventoryAvailability(storefrontProducts);
   const configuredFeatured = storefrontProducts.filter((product) => product.variants.some((variant) => settings.featuredProductSkus.includes(variant.id)));
   const featuredProducts = settings.featuredProductSkus.length ? configuredFeatured : storefrontProducts;
   return (
@@ -57,7 +55,7 @@ export default async function HomePage() {
 
           <div className="grid grid-cols-2 gap-3 pb-1 sm:gap-4 md:grid-cols-2 md:gap-5 md:pb-0 lg:grid-cols-4 lg:gap-6">
             {featuredProducts.map((product) => (
-              <ProductCardGrid key={product.slug} product={product} compact initialAvailability={initialAvailability} />
+              <ProductCardGrid key={product.slug} product={product} compact />
             ))}
           </div>
         </Container>
