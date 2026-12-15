@@ -120,14 +120,14 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
     ? [
         { question: "What is Koshi Fresh Makhana Powder made from?", answer: "The listed ingredients are 100% Makhana (Fox Nuts). No wheat flour or atta is added." },
         { question: "How can I use makhana powder in cooking?", answer: "The product is suitable for mixing into batters, porridges, soups and other homemade food preparations." },
-        { question: "Which pack sizes are available?", answer: "Choose from 400g, 800g and 1kg pack options. The current price and availability are shown beside each selectable pack size." },
+        { question: "Which pack sizes are available?", answer: `Choose from ${product.variants.filter((variant) => variant.active !== false).map((variant) => variant.weight).join(", ") || "the available pack options shown on this page"}. Current price and availability are shown beside each selectable pack size.` },
         { question: "Does this powder contain wheat flour?", answer: "Wheat flour or atta is not added to the listed ingredients. If you have a food allergy, always check the current pack label before use." },
         { question: "How is makhana powder different from the Koshi Fresh atta blend?", answer: "This powder is listed as 100% makhana. The separate Koshi Fresh Makhana Atta Blend contains 70% makhana flour and 30% whole wheat flour." },
       ]
     : isFlourProduct
       ? [
           { question: "What ingredients are listed for this product?", answer: product.ingredients || product.description },
-          { question: "Which pack sizes can I choose?", answer: product.variants.map((variant) => variant.weight).join(", ") || "Check the available options shown on this page." },
+          { question: "Which pack sizes can I choose?", answer: product.variants.filter((variant) => variant.active !== false).map((variant) => variant.weight).join(", ") || "Check the available options shown on this page." },
           { question: "How can I use this product?", answer: product.description },
         ]
       : [
