@@ -17,6 +17,8 @@ import { Toaster } from "@/components/ui/toast";
 import { CatalogProvider } from "@/context/catalog-context";
 import { APPROVED_STOREFRONT_SLUGS, PRODUCTS } from "@/data/products";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/store-settings";
+import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { getInitialInventoryAvailability } from "@/lib/server-inventory-availability";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +47,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -59,6 +61,9 @@ export default function RootLayout({
     published: APPROVED_STOREFRONT_SLUGS.has(product.slug),
   }));
   const settings = DEFAULT_STORE_SETTINGS;
+  const catalogProducts = await getCatalogProducts().catch(() => products);
+  const initialStorefrontProducts = catalogProducts.filter((product) => isProductPublished(product) && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
+  const initialAvailability = await getInitialInventoryAvailability(initialStorefrontProducts);
   const publicProducts = products.filter((product) => product.published || Boolean(product.legacyRedirectSlug));
   const storefrontProducts = products.filter((product) => product.published
     && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
@@ -114,7 +119,7 @@ export default function RootLayout({
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationData).replace(/</g, "\\u003c") }} />
         <AuthProvider>
           <ShopProvider>
-            <CatalogProvider initialProducts={publicProducts} initialStorefrontProducts={storefrontProducts} initialSettings={settings}>
+            <CatalogProvider initialProducts={publicProducts} initialStorefrontProducts={initialStorefrontProducts} initialSettings={settings} initialAvailability={initialAvailability}>
               <LayoutWrapper footer={<Footer />}>
                 {children}
               </LayoutWrapper>
