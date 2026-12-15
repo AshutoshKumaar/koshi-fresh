@@ -108,6 +108,13 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
         ? storefrontProducts.filter((p) => p.brand === product.brand && p.category === (isFlourProduct ? "flour" : "makhana") && p.slug !== product.slug)
         : storefrontProducts.filter((p) => p.slug !== product.slug);
   const relatedProducts = relatedPool.filter((candidate) => candidate.variants.length > 0).slice(0, 3);
+  const brandCollectionSlug: Record<string, string> = {
+    "Koshi Fresh": "koshi-fresh",
+    "Madhur Phool Makhana": "madhur-phool-makhana",
+    "Krishna Phool Makhana": "krishna-phool-makhana",
+    "Madhuban Phool Makhana": "madhuban-phool-makhana",
+  };
+  const brandCollectionHref = brandCollectionSlug[product.brand] ? `/shop/${brandCollectionSlug[product.brand]}` : "/shop";
   const isKoshiPowder = product.slug === "flipkart-kfm-powder-400g";
   const productFaqs = isKoshiPowder
     ? [
@@ -332,10 +339,10 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
         </section>
 
         <nav aria-label="Explore related Koshi Fresh categories" className="mt-8 rounded-xl border border-sand/60 bg-ivory/50 p-4">
-          <h2 className="font-serif text-lg font-bold text-obsidian">Explore more from Koshi Fresh</h2>
+          <h2 className="font-serif text-lg font-bold text-obsidian">Explore more products and recipes</h2>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-forest">
             <Link href="/shop/flour" className="underline-offset-4 hover:underline">Makhana Powder & Flour</Link>
-            <Link href="/shop/koshi-fresh" className="underline-offset-4 hover:underline">Koshi Fresh Makhana</Link>
+            <Link href={brandCollectionHref} className="underline-offset-4 hover:underline">{product.brand} collection</Link>
             <Link href="/shop/makhana" className="underline-offset-4 hover:underline">Shop All Makhana</Link>
             <Link href="/recipes" className="underline-offset-4 hover:underline">Makhana Recipes</Link>
           </div>
