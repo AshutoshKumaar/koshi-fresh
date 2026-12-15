@@ -12,9 +12,9 @@ import { toast } from "@/components/ui/toast";
 import { useShop } from "@/context/shop-context";
 import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 
-export interface ProductCardGridProps extends React.HTMLAttributes<HTMLDivElement> { product: Product; disabled?: boolean; compact?: boolean }
+export interface ProductCardGridProps extends React.HTMLAttributes<HTMLDivElement> { product: Product; disabled?: boolean; compact?: boolean; initialAvailability?: Record<string, "available" | "out_of_stock" | "unverified"> }
 
-export function ProductCardGrid({ className, product, disabled = false, compact = false, ...props }: ProductCardGridProps) {
+export function ProductCardGrid({ className, product, disabled = false, compact = false, initialAvailability, ...props }: ProductCardGridProps) {
   const { addToCart, wishlistCount, setWishlistCount } = useShop();
   const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants[0]?.id ?? "");
   const [isFavorite, setIsFavorite] = React.useState(false);
@@ -24,7 +24,7 @@ export function ProductCardGrid({ className, product, disabled = false, compact 
   const isKrishnaMakhana = product.brand === "Krishna Phool Makhana" && product.category === "makhana";
   const isMadhubanMakhana = product.brand === "Madhuban Phool Makhana" && product.category === "makhana";
   const isFlourProduct = product.category === "flour";
-  const availability = useInventoryAvailability(selectedVariant?.id, product.brand);
+  const availability = useInventoryAvailability(selectedVariant?.id, product.brand, initialAvailability);
   const stockConfirmed = availability === "available";
   const discountPercent = selectedVariant?.price !== undefined && selectedVariant.originalPrice ? Math.round(((selectedVariant.originalPrice - selectedVariant.price) / selectedVariant.originalPrice) * 100) : null;
 
