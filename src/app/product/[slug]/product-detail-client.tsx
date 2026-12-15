@@ -108,6 +108,26 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
         ? storefrontProducts.filter((p) => p.brand === product.brand && p.category === (isFlourProduct ? "flour" : "makhana") && p.slug !== product.slug)
         : storefrontProducts.filter((p) => p.slug !== product.slug);
   const relatedProducts = relatedPool.filter((candidate) => candidate.variants.length > 0).slice(0, 3);
+  const isKoshiPowder = product.slug === "flipkart-kfm-powder-400g";
+  const productFaqs = isKoshiPowder
+    ? [
+        { question: "What is Koshi Fresh Makhana Powder made from?", answer: "The listed ingredients are 100% Makhana (Fox Nuts). No wheat flour or atta is added." },
+        { question: "How can I use makhana powder in cooking?", answer: "The product is suitable for mixing into batters, porridges, soups and other homemade food preparations." },
+        { question: "Which pack sizes are available?", answer: "Choose from 400g, 800g and 1kg pack options. The current price and availability are shown beside each selectable pack size." },
+        { question: "Does this powder contain wheat flour?", answer: "Wheat flour or atta is not added to the listed ingredients. If you have a food allergy, always check the current pack label before use." },
+        { question: "How is makhana powder different from the Koshi Fresh atta blend?", answer: "This powder is listed as 100% makhana. The separate Koshi Fresh Makhana Atta Blend contains 70% makhana flour and 30% whole wheat flour." },
+      ]
+    : isFlourProduct
+      ? [
+          { question: "What ingredients are listed for this product?", answer: product.ingredients || product.description },
+          { question: "Which pack sizes can I choose?", answer: product.variants.map((variant) => variant.weight).join(", ") || "Check the available options shown on this page." },
+          { question: "How can I use this product?", answer: product.description },
+        ]
+      : [
+          { question: `What is special about ${product.name}?`, answer: product.description },
+          { question: "Which pack sizes are available?", answer: product.variants.map((variant) => variant.weight).join(", ") || "Check the available options shown on this page." },
+          { question: "What are the listed ingredients?", answer: product.ingredients || "Please refer to the ingredients printed on the current product pack." },
+        ];
 
   return (
     <div className="pt-16 pb-28 bg-sand/10 min-h-screen md:pt-24 md:pb-20">
@@ -296,6 +316,30 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
             </div>
           )}
         </div>
+
+        <section className="mt-10 border-t border-sand/60 pt-8" aria-labelledby="product-faq-heading">
+          <h2 id="product-faq-heading" className="font-serif text-xl font-bold text-obsidian md:text-2xl">
+            Frequently asked questions about {isKoshiPowder ? "Makhana Powder" : product.name}
+          </h2>
+          <dl className="mt-4 divide-y divide-sand/60 rounded-xl border border-sand/60 bg-white px-4">
+            {productFaqs.map((faq) => (
+              <div key={faq.question} className="py-4">
+                <dt className="font-semibold text-sm text-obsidian">{faq.question}</dt>
+                <dd className="mt-1.5 text-sm leading-relaxed text-stone">{faq.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <nav aria-label="Explore related Koshi Fresh categories" className="mt-8 rounded-xl border border-sand/60 bg-ivory/50 p-4">
+          <h2 className="font-serif text-lg font-bold text-obsidian">Explore more from Koshi Fresh</h2>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-forest">
+            <Link href="/shop/flour" className="underline-offset-4 hover:underline">Makhana Powder & Flour</Link>
+            <Link href="/shop/koshi-fresh" className="underline-offset-4 hover:underline">Koshi Fresh Makhana</Link>
+            <Link href="/shop/makhana" className="underline-offset-4 hover:underline">Shop All Makhana</Link>
+            <Link href="/recipes" className="underline-offset-4 hover:underline">Makhana Recipes</Link>
+          </div>
+        </nav>
 
         <ProductReviewSection productSlug={product.slug} initialReviews={initialReviews} initialAverageRating={initialAverageRating} initialReviewCount={initialReviewCount} />
 
