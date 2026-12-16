@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
 export default function ProductDetailPage({ product: initialProduct, initialAvailability, initialReviews, initialAverageRating, initialReviewCount }: { product: Product; initialAvailability: Record<string, InventoryAvailability>; initialReviews: ProductReview[]; initialAverageRating: number; initialReviewCount: number }) {
@@ -47,6 +48,18 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
   const purchaseControlsRef = React.useRef<HTMLDivElement>(null);
   const hasSeenPurchaseControls = React.useRef(false);
   const [showMobilePurchaseBar, setShowMobilePurchaseBar] = React.useState(false);
+
+  const trackedViewContentSlug = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (trackedViewContentSlug.current === product.slug) return;
+    trackedViewContentSlug.current = product.slug;
+    trackMetaEvent("ViewContent", {
+      content_ids: [product.slug],
+      content_name: product.name,
+      content_type: "product",
+      ...(selectedVariant?.price !== undefined ? { value: selectedVariant.price, currency: "INR" } : {}),
+    });
+  }, [product.slug, product.name, selectedVariant?.price]);
 
   React.useEffect(() => {
     if (product) {
