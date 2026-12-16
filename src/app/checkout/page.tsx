@@ -13,6 +13,7 @@ import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { trackMetaEvent } from "@/lib/meta-pixel";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -279,6 +280,12 @@ export default function CheckoutPage() {
       toast({ title: "Delivery Option Required", description: "Check delivery availability and select a courier option.", variant: "error" });
       return;
     }
+    trackMetaEvent("InitiateCheckout", {
+      value: total, currency: "INR", content_type: "product",
+      content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`),
+      contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })),
+      num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    }, getOrderIdempotencyKey());
     setIsSubmitting(true);
     if (paymentMethod !== "cod") {
       setPaymentError("");
@@ -309,12 +316,14 @@ export default function CheckoutPage() {
       setOrderCreatedAt(result.createdAt ?? new Date().toISOString());
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod === "cod" ? "cod" : "upi");
       if (result.paymentStatus === "paid") {
+        trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
         clearOrderIdempotencyKey(idempotencyKey);
         setIsOrderPlaced(true);
         clearCart();
         return;
       }
       if (result.paymentMethod === "cod" || (!result.paymentMethod && paymentMethod === "cod")) {
+        trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
         clearOrderIdempotencyKey(idempotencyKey);
         setIsOrderPlaced(true);
         clearCart();
@@ -339,6 +348,7 @@ export default function CheckoutPage() {
         throw new Error(typeof paymentOrder?.message === "string" ? paymentOrder.message : "Could not start secure payment. Your order and cart are saved; retry payment to continue.");
       }
       if (paymentOrder.paid) {
+        trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
         clearOrderIdempotencyKey(idempotencyKey);
         clearCart();
         setIsOrderPlaced(true);
@@ -365,6 +375,7 @@ export default function CheckoutPage() {
               });
               const verified = await verification.json().catch(() => null);
               if (!verification.ok || !verified?.success) throw new Error(typeof verified?.message === "string" ? verified.message : "Payment confirmation is still being checked. Check your orders before trying again.");
+              trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
               clearOrderIdempotencyKey(idempotencyKey);
               clearCart();
               setPaymentError("");
@@ -378,6 +389,7 @@ export default function CheckoutPage() {
         },
         modal: { ondismiss: () => { setIsRazorpayOpen(false); setCheckoutPaymentPhase(null); setCanRetryPaymentPreparation(true); setPaymentError("Payment window closed. Your saved order is still unpaid. Retry securely to resume the same payment attempt, or check My Orders if payment may have completed."); void fetch("/api/payment/razorpay/release", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ orderId: result.orderId, leaseId }) }); } },
       };
+      trackMetaEvent("AddPaymentInfo", { value: total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`) }, String(result.orderId));
       setCheckoutPaymentPhase("redirecting");
       setIsRazorpayOpen(true);
       new window.Razorpay(options).open();
