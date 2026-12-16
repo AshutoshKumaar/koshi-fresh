@@ -1,7 +1,7 @@
 "use client";
 
 export type MetaPixelEvent = "ViewContent" | "AddToCart" | "InitiateCheckout" | "AddPaymentInfo" | "Purchase";
-type MetaPixelParams = Record<string, string | number | boolean | Array<Record<string, string | number>>>;
+type MetaPixelParams = Record<string, string | number | boolean | string[] | Array<Record<string, string | number>>>;
 type MetaPixel = (action: "track", event: MetaPixelEvent, params?: MetaPixelParams, options?: { eventID?: string }) => void;
 declare global { interface Window { fbq?: MetaPixel } }
 
