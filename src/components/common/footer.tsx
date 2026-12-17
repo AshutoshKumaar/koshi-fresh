@@ -70,6 +70,8 @@ export function Footer() {
                 <li><Link href="/contact" className="hover:text-gold-light transition-colors">Contact Support</Link></li>
                 <li><Link href="/faq" className="hover:text-gold-light transition-colors">Shipping & Delivery FAQ</Link></li>
                 <li><Link href="/privacy" className="hover:text-gold-light transition-colors">Privacy & Terms</Link></li>
+                <li><Link href="/return-refund-policy" className="hover:text-gold-light transition-colors">Return & Refund Policy</Link></li>
+                <li><a href="mailto:support@koshifresh.com" className="hover:text-gold-light transition-colors">support@koshifresh.com</a></li>
               </ul>
             </div>
           </div>
