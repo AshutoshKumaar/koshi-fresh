@@ -22,6 +22,7 @@ import { toast } from "@/components/ui/toast";
 import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
 import { trackMetaEvent } from "@/lib/meta-pixel";
+import { trackOpenAIAdsEvent } from "@/lib/openai-ads-pixel";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
 export default function ProductDetailPage({ product: initialProduct, initialAvailability, initialReviews, initialAverageRating, initialReviewCount }: { product: Product; initialAvailability: Record<string, InventoryAvailability>; initialReviews: ProductReview[]; initialAverageRating: number; initialReviewCount: number }) {
@@ -59,6 +60,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
       content_type: "product",
       ...(selectedVariant?.price !== undefined ? { value: selectedVariant.price, currency: "INR" } : {}),
     });
+    trackOpenAIAdsEvent("contents_viewed", { type: "contents", contents: [{ id: product.slug, name: product.name, content_type: "product", quantity: 1 }] });
   }, [product.slug, product.name, selectedVariant?.price]);
 
   React.useEffect(() => {
