@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { trackMetaEvent } from "@/lib/meta-pixel";
+import { trackOpenAIAdsEvent } from "@/lib/openai-ads-pixel";
 
 export interface CartItem {
   slug: string;
@@ -62,6 +63,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const addToCart = React.useCallback((slug: string, variantId: string, quantity = 1) => {
     if (!Number.isInteger(quantity) || quantity < 1) return;
     trackMetaEvent("AddToCart", { content_ids: [`${slug}:${variantId}`], content_type: "product", contents: [{ id: `${slug}:${variantId}`, quantity }], num_items: quantity, currency: "INR" });
+    trackOpenAIAdsEvent("items_added", { type: "contents", contents: [{ id: `${slug}:${variantId}`, content_type: "product", quantity }] });
     setCartItems((items) => {
       const found = items.find((item) => item.slug === slug && item.variantId === variantId);
       if (!found) return [...items, { slug, variantId, quantity }];
