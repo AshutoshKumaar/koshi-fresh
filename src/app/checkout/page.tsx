@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { trackMetaEvent } from "@/lib/meta-pixel";
+import { trackOpenAIAdsEvent } from "@/lib/openai-ads-pixel";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -286,6 +287,7 @@ export default function CheckoutPage() {
       contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })),
       num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0),
     }, getOrderIdempotencyKey());
+    trackOpenAIAdsEvent("checkout_started", { type: "contents", amount: Math.round(total * 100), currency: "INR", contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, content_type: "product", quantity: item.quantity })) });
     setIsSubmitting(true);
     if (paymentMethod !== "cod") {
       setPaymentError("");
@@ -317,13 +319,14 @@ export default function CheckoutPage() {
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod === "cod" ? "cod" : "upi");
       if (result.paymentStatus === "paid") {
         trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
+        trackOpenAIAdsEvent("order_created", { type: "contents", amount: Math.round((Number(result.total) || total) * 100), currency: "INR", contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, content_type: "product", quantity: item.quantity })) }, String(result.orderId));
         clearOrderIdempotencyKey(idempotencyKey);
         setIsOrderPlaced(true);
         clearCart();
         return;
       }
       if (result.paymentMethod === "cod" || (!result.paymentMethod && paymentMethod === "cod")) {
-        trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
+        
         clearOrderIdempotencyKey(idempotencyKey);
         setIsOrderPlaced(true);
         clearCart();
@@ -349,6 +352,7 @@ export default function CheckoutPage() {
       }
       if (paymentOrder.paid) {
         trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
+        trackOpenAIAdsEvent("order_created", { type: "contents", amount: Math.round((Number(result.total) || total) * 100), currency: "INR", contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, content_type: "product", quantity: item.quantity })) }, String(result.orderId));
         clearOrderIdempotencyKey(idempotencyKey);
         clearCart();
         setIsOrderPlaced(true);
@@ -376,6 +380,7 @@ export default function CheckoutPage() {
               const verified = await verification.json().catch(() => null);
               if (!verification.ok || !verified?.success) throw new Error(typeof verified?.message === "string" ? verified.message : "Payment confirmation is still being checked. Check your orders before trying again.");
               trackMetaEvent("Purchase", { value: Number(result.total) || total, currency: "INR", content_type: "product", content_ids: cartItems.map((item) => `${item.slug}:${item.variantId}`), contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, quantity: item.quantity })), num_items: cartItems.reduce((sum, item) => sum + item.quantity, 0) }, String(result.orderId));
+        trackOpenAIAdsEvent("order_created", { type: "contents", amount: Math.round((Number(result.total) || total) * 100), currency: "INR", contents: cartItems.map((item) => ({ id: `${item.slug}:${item.variantId}`, content_type: "product", quantity: item.quantity })) }, String(result.orderId));
               clearOrderIdempotencyKey(idempotencyKey);
               clearCart();
               setPaymentError("");
