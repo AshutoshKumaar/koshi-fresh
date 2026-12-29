@@ -19,13 +19,11 @@ import { ProductCardRecommendation } from "@/features/shop/components/product-ca
 import { useShop } from "@/context/shop-context";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
-import type { InventoryAvailability } from "@/hooks/use-inventory-availability";
 import { trackMetaEvent } from "@/lib/meta-pixel";
 import { trackOpenAIAdsEvent } from "@/lib/openai-ads-pixel";
 import { ShieldCheck, Heart, ArrowLeft } from "lucide-react";
 
-export default function ProductDetailPage({ product: initialProduct, initialAvailability, initialReviews, initialAverageRating, initialReviewCount }: { product: Product; initialAvailability: Record<string, InventoryAvailability>; initialReviews: ProductReview[]; initialAverageRating: number; initialReviewCount: number }) {
+export default function ProductDetailPage({ product: initialProduct, initialReviews, initialAverageRating, initialReviewCount }: { product: Product; initialReviews: ProductReview[]; initialAverageRating: number; initialReviewCount: number }) {
   const params = useParams();
   const router = useRouter();
   const slug = params?.slug as string;
@@ -41,8 +39,6 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
 
   const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants.find((variant) => variant.active !== false)?.id ?? "");
   const selectedVariant = product.variants.find((variant) => variant.id === selectedOptionId);
-  const availability = useInventoryAvailability(selectedVariant?.id, product.brand, initialAvailability);
-  const stockConfirmed = availability === "available";
   const [selectedImage, setSelectedImage] = React.useState(product.images[0]);
   const [quantity, setQuantity] = React.useState(1);
   const [isWishlisted, setIsWishlisted] = React.useState(false);
@@ -87,7 +83,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
   }, [product.slug]);
 
   const handleAddToCart = () => {
-    if (!selectedVariant?.inStock || selectedVariant.active === false || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
+    if (!selectedVariant || selectedVariant.active === false || product.catalogStatus === "review" || selectedVariant.price === undefined) return;
     addToCart(product.slug, selectedVariant.id, quantity);
     toast({
       title: "Added to Bag",
@@ -96,7 +92,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
   };
 
   const handleBuyNow = () => {
-    if (!selectedVariant?.inStock || selectedVariant.active === false || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
+    if (!selectedVariant || selectedVariant.active === false || product.catalogStatus === "review" || selectedVariant.price === undefined) return;
     addToCart(product.slug, selectedVariant.id, quantity);
     router.push("/checkout");
   };
@@ -164,7 +160,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
         {/* Main Product Layout */}
         <div className="bg-white rounded-2xl md:rounded-3xl border border-sand/60 shadow-premium-md p-3 sm:p-6 lg:p-10 mb-8 md:mb-16">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-14">
-            
+
             {/* Left Column: Product Image & Badges */}
             <div className="lg:col-span-6 space-y-4">
               <div className={`relative ${isMadhur || isMadhuban || isKoshiMakhana || isKrishnaMakhana || isFlourProduct ? "aspect-[3/4]" : "aspect-square"} w-full rounded-2xl bg-sand/20 overflow-hidden border border-sand/50 shadow-premium-sm`}>
@@ -220,8 +216,8 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
                 {selectedVariant?.price !== undefined && selectedVariant.originalPrice && selectedVariant.originalPrice > selectedVariant.price && <span className="text-xs font-sans font-bold text-feedback-success bg-feedback-success/10 px-2.5 py-1 rounded-full">Save ₹{selectedVariant.originalPrice - selectedVariant.price}</span>}
               </div>
               <p className="text-stone text-sm font-light leading-relaxed">{product.subtitle}</p>
-              <p className={`inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${selectedVariant?.inStock ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-600"}`}>
-                {product.catalogStatus === "review" ? "Listing Under Review" : availability === "loading" ? "Checking availability" : availability === "available" ? (isKoshiMakhana ? "IN STOCK" : "In Stock") : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}
+              <p className={`inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${product.catalogStatus === "review" ? "bg-stone-100 text-stone-600" : "bg-emerald-50 text-emerald-700"}`}>
+                {product.catalogStatus === "review" ? "Listing Under Review" : "Available to order"}
               </p>
 
               <div ref={purchaseControlsRef} className="space-y-3">
@@ -234,11 +230,11 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button onClick={handleAddToCart} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} variant="outline" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl border-forest text-forest hover:bg-forest/5 cursor-pointer">
-                    {product.catalogStatus === "review" ? "Details Under Review" : isFlourProduct && selectedVariant?.price === undefined ? "Price Details Needed" : availability === "available" ? "Add to Shopping Bag" : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}
+                  <Button onClick={handleAddToCart} disabled={product.catalogStatus === "review" || !selectedVariant || selectedVariant.active === false || selectedVariant.price === undefined} variant="outline" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl border-forest text-forest hover:bg-forest/5 cursor-pointer">
+                    {product.catalogStatus === "review" ? "Details Under Review" : selectedVariant?.price === undefined ? "Price Details Needed" : "Add to Shopping Bag"}
                   </Button>
-                  <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} variant="primary" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl bg-forest hover:bg-forest-light text-white shadow-premium-md cursor-pointer">
-                    {product.catalogStatus === "review" ? "Review Pending" : isFlourProduct && selectedVariant?.price === undefined ? "Price Unavailable" : selectedVariant?.stockStatus === "unknown" ? "Unavailable" : "Buy Now"}
+                  <Button onClick={handleBuyNow} disabled={product.catalogStatus === "review" || !selectedVariant || selectedVariant.active === false || selectedVariant.price === undefined} variant="primary" size="lg" className="w-full min-w-0 whitespace-normal font-sans font-bold h-12 text-xs sm:text-sm rounded-xl bg-forest hover:bg-forest-light text-white shadow-premium-md cursor-pointer">
+                    {product.catalogStatus === "review" ? "Review Pending" : selectedVariant?.price === undefined ? "Price Unavailable" : "Buy Now"}
                   </Button>
                 </div>
                 {!isMadhur && !isMadhuban && !isKrishnaMakhana && <div className="pt-2 border-t border-sand/50 flex flex-wrap gap-2">
@@ -384,7 +380,7 @@ export default function ProductDetailPage({ product: initialProduct, initialAvai
               <p className="text-[10px] text-stone">{selectedVariant?.weight ?? ""}</p>
               <p className="font-serif text-sm font-bold text-forest">{selectedVariant?.price !== undefined ? `₹${selectedVariant.price}` : "Price unavailable"}</p>
             </div>
-              <Button onClick={handleBuyNow} disabled={!stockConfirmed || !selectedVariant?.inStock || selectedVariant?.active === false || (isFlourProduct && selectedVariant.price === undefined)} className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white">{product.catalogStatus === "review" ? "Review Pending" : isFlourProduct && selectedVariant?.price === undefined ? "Price Unavailable" : availability === "available" ? "Buy Now" : "Stock Unconfirmed"}</Button>
+              <Button onClick={handleBuyNow} disabled={product.catalogStatus === "review" || !selectedVariant || selectedVariant.active === false || selectedVariant.price === undefined} className="h-12 min-w-0 flex-1 rounded-xl bg-forest text-sm font-bold text-white">{product.catalogStatus === "review" ? "Review Pending" : selectedVariant?.price === undefined ? "Price Unavailable" : "Buy Now"}</Button>
           </div>
 </div>
       </div>}

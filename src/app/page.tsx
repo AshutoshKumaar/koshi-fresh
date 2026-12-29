@@ -1,7 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
-import { getPublicStoreSettings, getStorefrontProducts } from "@/lib/catalog";
+import { getPublicStoreSettings } from "@/lib/catalog";
+import { getStaticStorefrontProducts } from "@/lib/static-catalog";
 
 // Feature Components
 import { Hero } from "@/features/home/components/hero";
@@ -18,7 +19,8 @@ import { Section } from "@/components/ui/section";
 
 
 export default async function HomePage() {
-  const [storefrontProducts, settings] = await Promise.all([getStorefrontProducts(), getPublicStoreSettings()]);
+  const settings = await getPublicStoreSettings();
+  const storefrontProducts = getStaticStorefrontProducts();
   const configuredFeatured = storefrontProducts.filter((product) => product.variants.some((variant) => settings.featuredProductSkus.includes(variant.id)));
   const featuredProducts = settings.featuredProductSkus.length ? configuredFeatured : storefrontProducts;
   return (

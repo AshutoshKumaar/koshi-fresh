@@ -59,17 +59,17 @@ export function safeHexSignatureMatch(expected, actual) {
 }
 
 export function canConfirmCod({ method, paymentStatus, reservationStatus }) {
-  return canonicalPaymentMethod(method) === "COD" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED"].includes(reservationStatus);
+  return canonicalPaymentMethod(method) === "COD" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function canProcessOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
-  if (canonicalPaymentMethod(method) === "COD") return orderStatus === "cod_confirmed" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
-  return ["paid", "PAID"].includes(paymentStatus) && ["confirmed", "preparing"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+  if (canonicalPaymentMethod(method) === "COD") return orderStatus === "cod_confirmed" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["confirmed", "preparing"].includes(orderStatus) && ["committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function canDispatchOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
-  if (canonicalPaymentMethod(method) === "COD") return ["preparing", "shipped"].includes(orderStatus) && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
-  return ["paid", "PAID"].includes(paymentStatus) && ["preparing", "shipped"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+  if (canonicalPaymentMethod(method) === "COD") return ["preparing", "shipped"].includes(orderStatus) && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["preparing", "shipped"].includes(orderStatus) && ["committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function codCollectionDecision({ method, paymentStatus, orderStatus, amount, total }) {

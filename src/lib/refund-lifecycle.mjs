@@ -14,7 +14,9 @@ export function cancellationEligibility(order) {
   if (!new Set(["confirmed", "preparing"]).has(status)) return { ok: false, reason: "order_not_cancellable" };
   if (DISPATCHED.has(status) || shipping.provider || shipping.shipmentId || shipping.awb || shipping.trackingId || order?.shiprocket?.shipment_id || order?.shiprocket?.awb_code || order?.dispatch?.dispatchedAt) return { ok: false, reason: "already_dispatched" };
   if (order?.cancellationRequest?.status === "pending_refund" || order?.cancellationRequest?.status === "approved") return { ok: false, reason: "cancellation_in_progress" };
-  if (order?.inventoryReservation?.status !== "committed") return { ok: false, reason: "reservation_not_committed" };
+  const reservation = order?.inventoryReservation ?? {};
+  const inventoryNotRequired = reservation.tracking === "not_tracked" && reservation.status === "not_required";
+  if (reservation.status !== "committed" && !inventoryNotRequired) return { ok: false, reason: "reservation_not_committed" };
   return { ok: true };
 }
 

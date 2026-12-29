@@ -15,3 +15,16 @@ export function inventoryStatus(record, expectedSku) {
   const availableQuantity = Math.max(0, quantity - reservedQuantity);
   return { verified: true, availability: availableQuantity > 0 ? "available" : "out_of_stock", availableQuantity, reason: availableQuantity > 0 ? "Verified physical count." : "Verified; no available stock." };
 }
+
+/** Resolve each variant independently so one failed read does not hide other verified stock. */
+export async function resolveInventoryAvailability(variants, readInventoryRecord) {
+  const entries = await Promise.all(variants.map(async ({ id }) => {
+    try {
+      const record = await readInventoryRecord(id);
+      return [id, inventoryStatus(record, id).availability];
+    } catch {
+      return [id, "unverified"];
+    }
+  }));
+  return Object.fromEntries(entries);
+}

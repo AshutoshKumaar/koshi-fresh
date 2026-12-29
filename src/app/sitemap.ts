@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
-import { getStorefrontProducts } from "@/lib/catalog";
+import { getStaticStorefrontProducts } from "@/lib/static-catalog";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
 const staticPaths = [
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const getCachedStorefrontProductSlugs = unstable_cache(
   async () => {
-    const products = await getStorefrontProducts();
+    const products = getStaticStorefrontProducts();
     return products.map((product) => product.slug);
   },
   ["koshi-fresh-sitemap-product-slugs-v1"],

@@ -16,10 +16,8 @@ import { LayoutWrapper } from "@/components/common/layout-wrapper";
 import { Footer } from "@/components/common/footer";
 import { Toaster } from "@/components/ui/toast";
 import { CatalogProvider } from "@/context/catalog-context";
-import { APPROVED_STOREFRONT_SLUGS, PRODUCTS } from "@/data/products";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/store-settings";
-import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
-import { getInitialInventoryAvailability } from "@/lib/server-inventory-availability";
+import { getStaticCatalogProducts, isStaticProductPublished } from "@/lib/static-catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -54,20 +52,12 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.koshifresh.com";
-  // Keep the global shell independent from Firestore. Public data is hydrated
-  // through the cached catalog endpoint after render; Admin login must still load
-  // when Firestore is throttling or unavailable.
-  const products = PRODUCTS.map((product) => ({
-    ...product,
-    published: APPROVED_STOREFRONT_SLUGS.has(product.slug),
-  }));
+  // Customer product data comes directly from the reviewed static catalog.
+  const products = getStaticCatalogProducts();
   const settings = DEFAULT_STORE_SETTINGS;
-  const catalogProducts = await getCatalogProducts().catch(() => products);
-  const initialStorefrontProducts = catalogProducts.filter((product) => isProductPublished(product) && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
-  const initialAvailability = await getInitialInventoryAvailability(initialStorefrontProducts);
+  const catalogProducts = products;
+  const initialStorefrontProducts = catalogProducts.filter((product) => isStaticProductPublished(product) && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
   const publicProducts = products.filter((product) => product.published || Boolean(product.legacyRedirectSlug));
-  const storefrontProducts = products.filter((product) => product.published
-    && product.storefrontVisible !== false && !product.legacyRedirectSlug && product.catalogStatus !== "review");
   const organizationData = {
     "@context": "https://schema.org",
     "@type": "OnlineStore",
@@ -77,6 +67,10 @@ export default async function RootLayout({
     legalName: "RENUKA Enterprises",
     description: "Koshi Fresh is an online store for makhana and related pantry products, operated by RENUKA Enterprises in Katihar, Bihar, India.",
     url: siteUrl,
+    hasMerchantReturnPolicy: {
+      "@type": "MerchantReturnPolicy",
+      merchantReturnLink: new URL("/return-refund-policy", siteUrl).toString(),
+    },
     logo: `${siteUrl}/koshi-fresh-footer-logo.webp`,
     telephone: "+917079666741",
     email: settings.supportEmail,
@@ -129,7 +123,7 @@ export default async function RootLayout({
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationData).replace(/</g, "\\u003c") }} />
         <AuthProvider>
           <ShopProvider>
-            <CatalogProvider initialProducts={publicProducts} initialStorefrontProducts={initialStorefrontProducts} initialSettings={settings} initialAvailability={initialAvailability}>
+            <CatalogProvider initialProducts={publicProducts} initialStorefrontProducts={initialStorefrontProducts} initialSettings={settings}>
               <LayoutWrapper footer={<Footer />}>
                 {children}
               </LayoutWrapper>

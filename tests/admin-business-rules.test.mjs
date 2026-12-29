@@ -87,14 +87,15 @@ test("four brand templates render exact-size ProductGroup offers with matching s
     const data = productStructuredData({ slug: "test-product", name: `${brand} Test`, brand, description: "Test copy", images: ["/test.webp"], variants }, availability, "https://www.koshifresh.com");
     assert.equal(data["@type"], "ProductGroup");
     assert.equal(data.variesBy, "https://schema.org/size");
-    assert.deepEqual(data.hasVariant.map((variant) => variant.sku), variants.map((variant) => variant.id));
+    assert.deepEqual(data.hasVariant.map((variant) => variant.sku), variants.slice(0, 2).map((variant) => variant.id));
     data.hasVariant.forEach((variant, index) => {
-      assert.equal(variant.size, variants[index].weight);
+      const expectedVariant = variants[index];
+      assert.equal(variant.size, expectedVariant.weight);
       assert.equal(variant.url, "https://www.koshifresh.com/product/test-product");
-      assert.equal(variant.offers.sku, variants[index].id);
+      assert.equal(variant.offers.sku, expectedVariant.id);
       assert.equal(variant.offers.priceCurrency, "INR");
-      assert.equal(variant.offers.price, variants[index].price);
-      assert.equal(variant.offers.availability, index === 0 ? "https://schema.org/InStock" : index === 1 ? "https://schema.org/OutOfStock" : undefined);
+      assert.equal(variant.offers.price, expectedVariant.price);
+      assert.equal(variant.offers.availability, index === 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock");
       assert.deepEqual(variant.offers.shippingDetails.hasShippingService, { "@id": "https://www.koshifresh.com/#shipping-policy" });
       assert.equal("aggregateRating" in variant, false);
       assert.equal("review" in variant, false);
@@ -123,7 +124,7 @@ test("migration requires explicit resolution for each existing document conflict
 });
 
 test("migration detects data drift but accepts only matching partial writes from the same run", () => {
-  const approved = { products: [{ slug: "p1", existing: null, existingSha256: null, proposed: { name: "P1", published: true } }], registry: [{ sku: "s1", productSlug: "p1", existing: null, existingSha256: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], coupons: [], orderCompatibility: {}, catalogSettings: null };
+  const approved = { products: [{ slug: "p1", existing: null, existingSha256: null, proposed: { name: "P1", published: true } }], registry: [{ sku: "s1", productSlug: "p1", existing: null, existingSha256: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", existingPriceINR: null, existingMrpINR: null, registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], coupons: [], orderCompatibility: {}, catalogSettings: null };
   const live = structuredClone(approved);
   assert.deepEqual(compareLiveToApproved({ liveReport: live, approvedReport: approved, migrationId: "run" }), []);
   live.products[0].existing = { name: "unexpected" };
@@ -136,7 +137,7 @@ test("migration detects data drift but accepts only matching partial writes from
 });
 
 test("migration report hash can be reconstructed safely after partial writes", () => {
-  const approved = { products: [{ slug: "p1", existing: null, proposed: { name: "P1", published: true }, variants: [{ sku: "s1", existingVariant: null }] }], registry: [{ sku: "s1", productSlug: "p1", existing: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], conflicts: [], counts: { existingCatalogProducts: 0, existingSkuRegistry: 0 }, catalogSettings: null, managedCatalogMode: "bootstrap", mode: "dry-run", format: "v2", catalogSha256: "c", projectId: "p", coupons: [], orderCompatibility: {}, safety: {} };
+  const approved = { products: [{ slug: "p1", existing: null, existingSha256: null, proposed: { name: "P1", published: true }, variants: [{ sku: "s1", existingVariant: null }] }], registry: [{ sku: "s1", productSlug: "p1", existing: null, existingSha256: null }], manifest: { products: [{ slug: "p1", variants: [{ sku: "s1", registry: { exists: false, owner: null } }] }] }, catalogDocuments: [], conflicts: [], counts: { existingCatalogProducts: 0, existingSkuRegistry: 0 }, catalogSettings: null, managedCatalogMode: "bootstrap", mode: "dry-run", format: "v2", catalogSha256: "c", projectId: "p", coupons: [], orderCompatibility: {}, safety: {} };
   const live = structuredClone(approved);
   live.products[0].existing = { name: "P1", published: true, migrationRunId: "run", migrationVersion: 2, createdAt: "t", updatedAt: "t" };
   live.products[0].variants[0].existingVariant = { id: "s1", price: 10 };

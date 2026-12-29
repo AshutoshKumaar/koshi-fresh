@@ -419,6 +419,29 @@ suite("Firestore Emulator sends a current-schema capture without a reservation t
   await orderRef.delete();
 });
 
+suite("Firestore Emulator confirms static-first captured orders without reading or changing inventory", async () => {
+  const id = `static-first-paid-${randomUUID()}`;
+  const sku = `untracked-${randomUUID()}`;
+  const orderRef = db.collection("orders").doc(id);
+  await orderRef.create({
+    paymentMethod: "PREPAID", paymentStatus: "PENDING", payment: { method: "razorpay", status: "pending", razorpayOrderId: "order_static_first" },
+    paymentPending: true, orderStatus: "pending_payment", pricing: { total: 10 }, items: [{ sku, quantity: 2 }],
+    inventoryReservation: { status: "not_required", tracking: "not_tracked", items: [] }, reservationStatus: "NOT_REQUIRED",
+  });
+  const result = await db.runTransaction((transaction) => applyCurrentCapturedPaymentInTransaction(transaction, orderRef, {
+    paymentMethod: "PREPAID", paymentStatus: "PENDING", payment: { method: "razorpay", status: "pending", razorpayOrderId: "order_static_first" },
+    paymentPending: true, orderStatus: "pending_payment", pricing: { total: 10 }, items: [{ sku, quantity: 2 }],
+    inventoryReservation: { status: "not_required", tracking: "not_tracked", items: [] }, reservationStatus: "NOT_REQUIRED",
+  }, "pay_static_first", "order_static_first", { doc() { throw new Error("Static-first payment must not access inventory."); } }));
+  assert.deepEqual(result, { applied: true, duplicate: false, manualReview: false });
+  const saved = await orderRef.get();
+  assert.equal(saved.get("paymentStatus"), "PAID");
+  assert.equal(saved.get("orderStatus"), "confirmed");
+  assert.equal(saved.get("inventoryReservation.status"), "not_required");
+  assert.equal(saved.get("reservationStatus"), "NOT_REQUIRED");
+  await orderRef.delete();
+});
+
 suite("Firestore Emulator keeps delayed captures in manual review after an expired reservation", async () => {
   const id = "delayed-capture-" + randomUUID();
   const sku = "delayed-stock-" + randomUUID();

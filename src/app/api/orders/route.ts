@@ -15,8 +15,8 @@ import { findManagedCouponDocument } from "@/lib/coupon-document-lookup.mjs";
 
 export const runtime = "nodejs";
 
-function errorResponse(message: string, status = 400) {
-  return NextResponse.json({ success: false, message }, { status });
+function errorResponse(message: string, status = 400, code?: string) {
+  return NextResponse.json({ success: false, message, ...(code ? { code } : {}) }, { status });
 }
 
 function idempotencyDocId(uid: string, key: string) {
@@ -41,11 +41,6 @@ function fulfillmentState(value: unknown) {
   const status = (value as Record<string, unknown>).status;
   return typeof status === "string" ? status : "pending";
 }
-
-const INVENTORY_TRACKED_BRANDS = new Set([
-  "Koshi Fresh", "Madhur Phool Makhana", "Krishna Phool Makhana", "Madhuban Phool Makhana",
-]);
-const usesInventory = (item: { brand: string }) => INVENTORY_TRACKED_BRANDS.has(item.brand);
 
 export async function POST(request: Request) {
   const requestStartedAt = Date.now();
@@ -198,19 +193,13 @@ export async function POST(request: Request) {
         status: "pending",
       },
       shiprocket: null,
-      ...(items.some(usesInventory) ? { inventoryReservation: {
-        status: "reserved",
-        items: items.filter(usesInventory).map(({ sku, quantity }) => ({ sku, quantity })),
-      }, reservationStatus: "RESERVED" } : {}),
+      inventoryReservation: { status: "not_required", tracking: "not_tracked", items: [] },
+      reservationStatus: "NOT_REQUIRED",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
     const orderSetStartedAt = Date.now();
     debug("firestore order.set started");
-    const trackedQuantities = items.filter(usesInventory).reduce((bySku, item) => {
-      bySku.set(item.sku, (bySku.get(item.sku) ?? 0) + item.quantity);
-      return bySku;
-    }, new Map<string, number>());
     let couponClaim: CouponClaim | undefined;
     if (discount.code && ["KOSHI15", "FIRST15"].includes(discount.code)) {
       const { LEGACY_COUPON_DEFAULTS, legacyDiscountAmount } = await import("@/lib/legacy-coupon-rules.mjs");
@@ -246,11 +235,12 @@ export async function POST(request: Request) {
     }
     const claimedOrderId = await adminDb.runTransaction((transaction) => createOrderOnceInTransaction(transaction, {
       requestRef: finalRequestRef, orderRef, orderId, userId: decoded.uid, orderData,
-      inventoryCollection: adminDb.collection("inventory"), trackedQuantities, couponClaim,
+      inventoryCollection: undefined,
+      trackedQuantities: new Map(),
+      couponClaim,
+      inventoryTrackingEnabled: false,
     }));
     if (claimedOrderId === "coupon-invalid") return errorResponse("This coupon is no longer eligible. Refresh checkout and try again.", 409);
-    if (claimedOrderId === "inventory-not-verified") return errorResponse("Stock for one or more products has not been physically verified. Please contact support before ordering.", 409);
-    if (claimedOrderId === "insufficient-stock") return errorResponse("One or more product variants no longer have enough inventory. Please review your cart.", 409);
     if (claimedOrderId !== orderId) {
       if (!claimedOrderId) return errorResponse("This order request is already being processed. Check My Orders before retrying.", 409);
       const prior = await adminDb.collection("orders").doc(claimedOrderId).get();

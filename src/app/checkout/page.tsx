@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { useAuth } from "@/context/auth-context";
 import { OrderProgress } from "@/components/account/order-progress";
 import { normalizeIndianMobileDigits, validateCheckoutField, validateCheckoutValues, type CheckoutField, type CheckoutValues } from "@/lib/checkout-validation";
 import { auth } from "@/lib/firebase";
+import { signInAnonymously } from "firebase/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -80,6 +81,7 @@ function clearOrderIdempotencyKey(key: string) {
 const CHECKOUT_ADD_ON_SLUGS = ["premium-roasted-makhana", "roasted-salted-cashews", "premium-california-almonds", "premium-raw-makhana"];
 
 type CheckoutPaymentPhase = "verifying" | "preparing" | "connecting" | "redirecting";
+type CreateOrderResponse = { success: boolean; message?: string; orderId: string; total: number; createdAt: string | null; paymentStatus?: string; paymentMethod?: string };
 
 function InlineFieldError({ id, message }: { id: string; message?: string }) {
   return message ? <p id={id} role="alert" className="mt-1 text-xs font-medium text-feedback-error">{message}</p> : null;
@@ -177,7 +179,7 @@ export default function CheckoutPage() {
   const checkoutAddOn = CHECKOUT_ADD_ON_SLUGS
     .map((slug) => storefrontProducts.find((product) => product.slug === slug))
     .find((product) => product && !cartItems.some((item) => item.slug === product.slug));
-  const checkoutAddOnVariant = checkoutAddOn?.variants.find((variant) => variant.inStock && variant.price !== undefined);
+  const checkoutAddOnVariant = checkoutAddOn?.variants.find((variant) => variant.active !== false && variant.price !== undefined);
   const checkoutAddOnSaving = checkoutAddOnVariant?.price !== undefined && checkoutAddOnVariant.originalPrice && checkoutAddOnVariant.originalPrice > checkoutAddOnVariant.price
     ? checkoutAddOnVariant.originalPrice - checkoutAddOnVariant.price
     : 0;
@@ -268,15 +270,6 @@ export default function CheckoutPage() {
       return;
     }
 
-    const firebaseUser = auth.currentUser;
-    if (!user || !firebaseUser) {
-      toast({
-        title: "Sign In Required",
-        description: "Please sign in or create an account to complete your order.",
-        variant: "error",
-      });
-      return;
-    }
     if (!selectedDelivery || !/^[1-9]\d{5}$/.test(pincode)) {
       toast({ title: "Delivery Option Required", description: "Check delivery availability and select a courier option.", variant: "error" });
       return;
@@ -295,21 +288,39 @@ export default function CheckoutPage() {
       setCheckoutPaymentPhase("verifying");
     }
     try {
+      const firebaseUser = auth.currentUser ?? (await signInAnonymously(auth)).user;
       const token = await firebaseUser.getIdToken();
       const idempotencyKey = getOrderIdempotencyKey();
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({
+      const orderRequest = {
           customer: { name, phone: `+91${phone}`, businessName: businessOrder ? businessName.trim() : "", gstin: businessOrder ? gstin.trim().toUpperCase() : "" },
           address: { addressLine1: streetAddress, addressLine2: locality, landmark, city, state, pincode },
           paymentMethod,
           cartItems,
           couponCode,
           courierId: selectedDelivery.courierId,
-        }),
-      });
-      const result = await response.json().catch(() => null);
+        };
+      let response: Response | undefined;
+      let result: CreateOrderResponse | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        try {
+          response = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": idempotencyKey },
+            body: JSON.stringify(orderRequest),
+            signal: controller.signal,
+          });
+          result = await response.json().catch(() => null) as CreateOrderResponse | null;
+          if (response.ok || response.status < 500 || attempt === 2) break;
+        } catch (error) {
+          if (attempt === 2) throw error;
+        } finally {
+          window.clearTimeout(timeout);
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+      }
+      if (!response) throw new Error("We couldn’t confirm that your order was saved. Your cart is still here—please try again.");
       if (!response.ok || !result?.success) {
         throw new Error(typeof result?.message === "string" ? result.message : "We couldn’t save your order. Your cart is still here—please try again.");
       }
@@ -326,7 +337,7 @@ export default function CheckoutPage() {
         return;
       }
       if (result.paymentMethod === "cod" || (!result.paymentMethod && paymentMethod === "cod")) {
-        
+
         clearOrderIdempotencyKey(idempotencyKey);
         setIsOrderPlaced(true);
         clearCart();
@@ -365,7 +376,7 @@ export default function CheckoutPage() {
       const options: RazorpayOptions = {
         key: paymentOrder.keyId, amount: paymentOrder.amount, currency: "INR", name: "Koshi Fresh",
         description: "Order payment", order_id: paymentOrder.razorpayOrderId,
-        prefill: { name, email: user.email || "", contact: `+91${phone}` },
+        prefill: { name, email: firebaseUser.email || "", contact: `+91${phone}` },
         theme: { color: "#214c38" },
         handler: (paymentResult) => {
           setIsRazorpayOpen(false);
@@ -497,10 +508,10 @@ export default function CheckoutPage() {
                 <div className="p-5 rounded-xl bg-gold/10 border border-gold/30 space-y-3">
                   <div>
                     <span className="text-sm font-sans font-bold text-obsidian block">
-                      Sign In or Create an Account to Proceed
+                    Guest checkout is available
                     </span>
                     <p className="text-xs text-stone font-light mt-0.5">
-                      Creating an account allows you to track shipments, receive harvest drops, and access order history.
+                      Continue without an account. You can also sign in or create an account to keep your order history together.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-3 pt-1">

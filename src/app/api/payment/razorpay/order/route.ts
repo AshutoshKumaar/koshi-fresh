@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { authenticatedUid, OrderAccessError } from "@/lib/order-access";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { applyCapturedPayment, expiryDate, razorpayKeyId, razorpayRequest } from "@/lib/razorpay";
-import { reserveInventoryInTransaction } from "@/lib/firestore-inventory.mjs";
 import { canCreateRazorpayOrder, paymentExpiryTime, razorpayRetryDisposition } from "@/lib/order-lifecycle.mjs";
 import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
 import { leaseExistingRazorpayPaymentInTransaction } from "@/lib/payment-retry.mjs";
@@ -57,25 +56,31 @@ export async function POST(request: Request) {
 
     let providerOrderId = existingOrderId;
     if (shouldCreate) {
-      try {
-        const created = await razorpayRequest<{ id: string; amount: number; currency: string }>("/orders", {
-          method: "POST",
-          body: JSON.stringify({ amount, currency: "INR", receipt: body.orderId.slice(0, 40), notes: { koshi_order_id: body.orderId } }),
-        });
-        if (created.amount !== amount || created.currency !== "INR") throw new Error("Razorpay order amount did not match the saved order.");
-        providerOrderId = created.id;
-        await db.runTransaction(async (transaction) => {
-          const current = await transaction.get(ref);
-          if (!current.exists || current.get("userId") !== uid) throw new Error("Order not found.");
-          const currentPayment = current.get("payment") as Record<string, unknown>;
-          if (currentPayment?.status === "paid") return;
-          if (currentPayment?.orderCreateLease && (currentPayment.orderCreateLease as { token?: string }).token !== body.leaseId) throw new Error("Payment preparation was superseded. Please retry.");
-          transaction.update(ref, { "payment.razorpayOrderId": providerOrderId, "payment.orderCreateLease": FieldValue.delete(), "payment.checkoutLease": { token: body.leaseId, expiresAt: new Date(Date.now() + 15 * 60_000) }, updatedAt: FieldValue.serverTimestamp() });
-        });
-      } catch (error) {
-        await ref.update({ "payment.orderCreateLease": FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
-        throw error;
+      const created = await razorpayRequest<{ id: string; amount: number; currency: string }>("/orders", {
+        method: "POST",
+        body: JSON.stringify({ amount, currency: "INR", receipt: body.orderId.slice(0, 40), notes: { koshi_order_id: body.orderId } }),
+      });
+      if (created.amount !== amount || created.currency !== "INR") throw new Error("Razorpay order amount did not match the saved order.");
+      providerOrderId = created.id;
+      let saved = false;
+      let saveError: unknown;
+      for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
+        try {
+          await db.runTransaction(async (transaction) => {
+            const current = await transaction.get(ref);
+            if (!current.exists || current.get("userId") !== uid) throw new Error("Order not found.");
+            const currentPayment = current.get("payment") as Record<string, unknown>;
+            if (currentPayment?.status === "paid") return;
+            if (currentPayment?.orderCreateLease && (currentPayment.orderCreateLease as { token?: string }).token !== body.leaseId) throw new Error("Payment preparation was superseded. Please retry.");
+            transaction.update(ref, { "payment.razorpayOrderId": providerOrderId, "payment.orderCreateLease": FieldValue.delete(), "payment.checkoutLease": { token: body.leaseId, expiresAt: new Date(Date.now() + 15 * 60_000) }, updatedAt: FieldValue.serverTimestamp() });
+          });
+          saved = true;
+        } catch (error) {
+          saveError = error;
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        }
       }
+      if (!saved) throw saveError instanceof Error ? saveError : new Error("Razorpay order could not be linked to the saved order.");
     }
     if (!shouldCreate) {
       const payments = await razorpayRequest<{ items?: Array<{ id: string; order_id: string; amount: number; currency: string; status: string; created_at?: number }> }>(`/orders/${encodeURIComponent(existingOrderId)}/payments`);
@@ -117,21 +122,6 @@ export async function POST(request: Request) {
         if (paymentExpiryTime(current.get("paymentExpiresAt")) > 0 && paymentExpiryTime(current.get("paymentExpiresAt")) <= Date.now()) return "expired";
         const lease = currentPayment?.checkoutLease as { expiresAt?: { toDate?: () => Date }; token?: string } | undefined;
         if (lease?.token && lease.token !== body.leaseId && lease.expiresAt?.toDate && lease.expiresAt.toDate().getTime() > Date.now()) return "busy";
-        const currentData = current.data() ?? {};
-        const reservation = currentData.inventoryReservation && typeof currentData.inventoryReservation === "object" ? currentData.inventoryReservation as { status?: unknown; items?: unknown } : {};
-        if (Array.isArray(reservation.items) && reservation.items.length && reservation.status !== "reserved" && reservation.status !== "released") return "stock-unavailable";
-        if (reservation.status === "released" && Array.isArray(reservation.items) && reservation.items.length) {
-          const grouped = new Map<string, number>();
-          for (const value of reservation.items) {
-            if (!value || typeof value !== "object") return "stock-unavailable";
-            const item = value as { sku?: unknown; quantity?: unknown };
-            if (typeof item.sku !== "string" || !Number.isSafeInteger(item.quantity) || Number(item.quantity) <= 0) return "stock-unavailable";
-            grouped.set(item.sku, (grouped.get(item.sku) ?? 0) + Number(item.quantity));
-          }
-          const stockResult = await reserveInventoryInTransaction(transaction, db.collection("inventory"), grouped, FieldValue.serverTimestamp());
-          if (!stockResult.ok) return "stock-unavailable";
-          transaction.update(ref, { "inventoryReservation.status": "reserved", "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: "RESERVED" });
-        }
         transaction.update(ref, {
           "payment.status": "pending", paymentStatus: "PENDING", "payment.failureReason": FieldValue.delete(), paymentPending: true,
           paymentExpiresAt: expiryDate(),
@@ -140,7 +130,6 @@ export async function POST(request: Request) {
         });
         return "ready";
       });
-      if (leaseState === "stock-unavailable") return NextResponse.json({ success: false, message: "Stock could not be safely reserved for this retry. Please contact support; no payment window was opened." }, { status: 409 });
       if (leaseState === "expired") {
         const reconciled = await reconcileExpiredPrepaidOrder(ref);
         if (reconciled === "captured" || reconciled === "paid") return NextResponse.json({ success: false, paid: true, message: "This order has already been paid." }, { status: 409 });

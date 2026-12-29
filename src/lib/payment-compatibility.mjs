@@ -59,7 +59,8 @@ export async function applyCurrentCapturedPaymentInTransaction(transaction, orde
   if (disposition.alreadyPaid) return { applied: false, duplicate: true, samePayment: disposition.samePayment, reason: disposition.samePayment ? "same_payment" : "different_payment_already_paid" };
   const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
   const expiryAt = paymentExpiryTime(data.paymentExpiresAt);
-  const expiredWithoutActiveReservation = expiryAt > 0 && expiryAt <= Date.now() && reservation.status !== "reserved";
+  const inventoryNotRequired = reservation.tracking === "not_tracked" && reservation.status === "not_required";
+  const expiredWithoutActiveReservation = !inventoryNotRequired && expiryAt > 0 && expiryAt <= Date.now() && reservation.status !== "reserved";
   const entries = reservationEntries(data);
   let commitSucceeded = false;
   if (entries?.length && reservation.status === "reserved") {
@@ -67,7 +68,11 @@ export async function applyCurrentCapturedPaymentInTransaction(transaction, orde
     commitSucceeded = result.ok;
   }
   const hasOrderItems = Array.isArray(data.items) && data.items.length > 0;
-  const reservationOutcome = entries === null || (hasOrderItems && entries.length === 0)
+  const reservationOutcome = inventoryNotRequired
+    ? { status: "not_required", manualReview: false }
+    : reservation.tracking === "not_tracked"
+    ? { status: "needs_manual_review", manualReview: true }
+    : entries === null || (hasOrderItems && entries.length === 0)
     ? { status: "needs_manual_review", manualReview: true }
     : capturedReservationOutcome(reservation.status, entries.length, commitSucceeded);
   const outcome = expiredWithoutActiveReservation
@@ -78,7 +83,7 @@ export async function applyCurrentCapturedPaymentInTransaction(transaction, orde
     "payment.razorpayOrderId": razorpayOrderId, "payment.paidAt": FieldValue.serverTimestamp(),
     paymentMethod: "PREPAID", paymentStatus: "PAID", paymentPending: false,
     paymentExpiresAt: FieldValue.delete(), "payment.checkoutLease": FieldValue.delete(),
-    ...(outcome.status ? { "inventoryReservation.status": outcome.status, "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: outcome.status === "committed" ? "COMMITTED" : outcome.status === "needs_manual_review" ? "MANUAL_REVIEW" : "RESERVED" } : {}),
+    ...(outcome.status ? { "inventoryReservation.status": outcome.status, "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: outcome.status === "committed" ? "COMMITTED" : outcome.status === "needs_manual_review" ? "MANUAL_REVIEW" : outcome.status === "not_required" ? "NOT_REQUIRED" : "RESERVED" } : {}),
     ...(outcome.manualReview ? { fulfillment: { status: "manual_review", reason: "Payment captured after stock reservation was released or became inconsistent." }, ...(data.orderStatus === "cancelled" ? {} : { orderStatus: "verification_pending" }) } : {}),
     ...(!outcome.manualReview && data.orderStatus === "pending_payment" ? { orderStatus: "confirmed", "fulfillment.status": "confirmed", statusHistory: FieldValue.arrayUnion({ status: "confirmed", timestamp: new Date(), note: "Razorpay payment verified" }) } : {}),
     updatedAt: FieldValue.serverTimestamp(),

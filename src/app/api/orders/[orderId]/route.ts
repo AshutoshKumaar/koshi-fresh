@@ -38,7 +38,7 @@ export async function GET(request: Request, context: { params: Promise<{ orderId
         method: typeof payment.method === "string" ? payment.method : "",
         status: typeof payment.status === "string" ? payment.status : "pending",
         pending: data.paymentPending === true,
-        retryable: payment.method === "razorpay" && payment.status === "failed" && record(data.inventoryReservation).status === "released",
+        retryable: payment.method === "razorpay" && payment.status === "failed" && ["released", "not_required"].includes(String(record(data.inventoryReservation).status)),
       },
       address: { addressLine1: typeof address.addressLine1 === "string" ? address.addressLine1 : "", addressLine2: typeof address.addressLine2 === "string" ? address.addressLine2 : "", landmark: typeof address.landmark === "string" ? address.landmark : "", city: typeof address.city === "string" ? address.city : "", state: typeof address.state === "string" ? address.state : "", pincode: typeof address.pincode === "string" ? address.pincode : "", country: typeof address.country === "string" ? address.country : "India" },
       shipping: {
