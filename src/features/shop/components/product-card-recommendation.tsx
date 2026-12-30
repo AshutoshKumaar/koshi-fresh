@@ -10,7 +10,6 @@ import { Rating } from "./rating";
 import { toast } from "@/components/ui/toast";
 import { useShop } from "@/context/shop-context";
 import Image from "next/image";
-import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 
 export interface ProductCardRecommendationProps extends React.HTMLAttributes<HTMLDivElement> {
   product: Product;
@@ -26,10 +25,9 @@ export function ProductCardRecommendation({
   const { addToCart, removeFromCart } = useShop();
   const [isChecked, setIsChecked] = React.useState(false);
   const selectedVariant = product.variants[0];
-  const availability = useInventoryAvailability(selectedVariant?.id, product.brand);
 
   const handleCheckboxChange = (checked: boolean) => {
-    if (checked && availability !== "available") return;
+    if (checked && (!selectedVariant || selectedVariant.active === false || selectedVariant.price === undefined)) return;
     setIsChecked(checked);
     if (checked) {
       addToCart(product.slug, selectedVariant.id);
@@ -63,7 +61,7 @@ export function ProductCardRecommendation({
         id={`rec-${product.slug}`}
         checked={isChecked}
         onCheckedChange={handleCheckboxChange}
-        disabled={availability !== "available"}
+        disabled={selectedVariant?.active === false || selectedVariant?.price === undefined}
         className="shrink-0"
       />
 

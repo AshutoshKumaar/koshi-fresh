@@ -14,6 +14,15 @@ test("eligible captured prepaid order may request cancellation before dispatch",
   assert.deepEqual(cancellationEligibility(paidOrder), { ok: true });
 });
 
+test("static-first prepaid order with no inventory reservation can still request a refund", () => {
+  const order = {
+    ...paidOrder,
+    inventoryReservation: { status: "not_required", tracking: "not_tracked", items: [] },
+  };
+  assert.equal(cancellationEligibility(order).ok, true);
+  assert.equal(shouldRestock({ orderStatus: "cancelled", paymentStatus: "REFUNDED", reservationStatus: "not_required", physicallyConfirmed: true }), false);
+});
+
 test("paid cancellation is blocked after shipment creation, dispatch, or delivery", () => {
   for (const update of [
     { orderStatus: "shipped" }, { orderStatus: "in_transit" }, { orderStatus: "delivered" },

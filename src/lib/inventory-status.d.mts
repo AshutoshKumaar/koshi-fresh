@@ -1,1 +1,2 @@
 export function inventoryStatus(record: Record<string, unknown> | null | undefined, expectedSku: string): { verified: boolean; availability: "available" | "out_of_stock" | "unverified"; availableQuantity: number | null; reason: string };
+export function resolveInventoryAvailability(variants: Array<{ id: string }>, readInventoryRecord: (sku: string) => Promise<Record<string, unknown> | null | undefined>): Promise<Record<string, "available" | "out_of_stock" | "unverified">>;

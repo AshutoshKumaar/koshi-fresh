@@ -54,6 +54,21 @@ test("COD manual confirmation remains unpaid and requires its active reservation
   assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "cod_pending_confirmation", targetStatus: "cod_confirmed", data: { ...order, inventoryReservation: { status: "released", items: [{ sku: "sku-a", quantity: 1 }] } } }).ok, false);
 });
 
+test("admin can confirm and prepare prepaid or COD orders with inventory explicitly not required", () => {
+  const prepaid = {
+    paymentMethod: "PREPAID", paymentStatus: "PAID", orderStatus: "confirmed",
+    inventoryReservation: { status: "NOT_REQUIRED", tracking: "not_tracked", items: [] },
+  };
+  const cod = {
+    paymentMethod: "COD", paymentStatus: "COLLECT_ON_DELIVERY", orderStatus: "cod_pending_confirmation",
+    inventoryReservation: { status: "NOT_REQUIRED", tracking: "not_tracked", items: [] },
+  };
+  assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "confirmed", targetStatus: "preparing", data: prepaid }).ok, true);
+  assert.equal(prepareAdminOrderStatusUpdate({ currentStatus: "cod_pending_confirmation", targetStatus: "cod_confirmed", data: cod }).ok, true);
+  assert.equal(canDispatchOrder({ method: "PREPAID", paymentStatus: "PAID", orderStatus: "preparing", reservationStatus: "NOT_REQUIRED" }), true);
+  assert.equal(canDispatchOrder({ method: "COD", paymentStatus: "COLLECT_ON_DELIVERY", orderStatus: "preparing", reservationStatus: "NOT_REQUIRED" }), true);
+});
+
 test("an unpaid prepaid order can never enter preparing", () => {
   const result = prepareAdminOrderStatusUpdate({
     currentStatus: "confirmed", targetStatus: "preparing",

@@ -34,7 +34,7 @@ export function VariantSelector({
               type="button"
               disabled={disabled}
               aria-pressed={isSelected}
-              aria-label={`${v.displayLabel ? `${v.displayLabel}, SKU ${v.id}` : v.weight}${showPrices && v.price !== undefined ? `, ₹${v.price}` : ""}${v.stockStatus === "unknown" ? ", stock status unavailable" : v.inStock ? "" : ", out of stock"}`}
+              aria-label={`${v.displayLabel ? `${v.displayLabel}, SKU ${v.id}` : v.weight}${showPrices && v.price !== undefined ? `, ₹${v.price}` : ""}`}
               title={v.displayLabel ? `SKU: ${v.id}` : undefined}
               onClick={() => onChange(v.id)}
               className={cn(
@@ -42,12 +42,10 @@ export function VariantSelector({
                 isSelected
                   ? "bg-forest border-forest text-ivory shadow-premium-sm"
                   : "bg-white border-stone/50 text-obsidian hover:border-forest/60",
-                !v.inStock && "opacity-60 border-stone/30 bg-sand/20 text-stone",
               )}
             >
               <span>{v.displayLabel ?? v.weight}</span>
               {showPrices && v.price !== undefined && <span className="text-[10px] font-semibold">₹{v.price}</span>}
-              {v.stockStatus === "unknown" ? <span className="text-[9px] font-light text-stone/80">(Unconfirmed)</span> : !v.inStock && <span className="text-[9px] font-light text-stone/80">(Out)</span>}
             </button>
           );
           });

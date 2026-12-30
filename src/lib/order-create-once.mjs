@@ -3,7 +3,7 @@ import { reserveInventoryInTransaction } from "./firestore-inventory.mjs";
 
 /** Transactional idempotency claim shared by checkout and Firestore Emulator tests. */
 export async function createOrderOnceInTransaction(transaction, {
-  requestRef, orderRef, orderId, userId, orderData, inventoryCollection, trackedQuantities, couponClaim,
+  requestRef, orderRef, orderId, userId, orderData, inventoryCollection, trackedQuantities, couponClaim, inventoryTrackingEnabled = true,
 }) {
   const existingRequest = await transaction.get(requestRef);
   if (existingRequest.exists) return String(existingRequest.get("orderId") || "");
@@ -28,8 +28,10 @@ export async function createOrderOnceInTransaction(transaction, {
     }
   }
 
-  const reservation = await reserveInventoryInTransaction(transaction, inventoryCollection, trackedQuantities, FieldValue.serverTimestamp());
-  if (!reservation.ok) return reservation.reason === "insufficient" ? "insufficient-stock" : "inventory-not-verified";
+  if (inventoryTrackingEnabled) {
+    const reservation = await reserveInventoryInTransaction(transaction, inventoryCollection, trackedQuantities, FieldValue.serverTimestamp());
+    if (!reservation.ok) return reservation.reason === "insufficient" ? "insufficient-stock" : "inventory-not-verified";
+  }
 
   if (couponClaim && couponClaim.kind !== "legacy" && couponSnapshot && customerCouponSnapshot) {
     const currentCount = couponSnapshot.get("redemptionCount") ?? 0;

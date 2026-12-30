@@ -123,12 +123,12 @@ export async function POST(request: Request) {
           return { state: "manual_review" };
         }
         const currentSchema = classifyRazorpayOrderSchema(current);
-        const applied = currentSchema === "legacy"
+        const applied: { applied: boolean; duplicate: boolean; samePayment?: boolean; manualReview?: boolean; reason?: string } = currentSchema === "legacy"
           ? await applyLegacyCapturedPaymentInTransaction(transaction, orderRef, current, confirmedPayment!.id!, providerOrderId)
           : currentSchema === "current" && currentPayment.method === "razorpay"
             ? await applyCapturedPayment(transaction, orderRef, current, confirmedPayment!.id!, providerOrderId)
             : { applied: false, duplicate: false, reason: "schema_changed" };
-        const state = applied.samePayment ? "duplicate_payment" : applied.duplicate ? "duplicate_payment_review" : applied.applied ? "processed" : "manual_review";
+        const state = applied.samePayment ? (applied.manualReview ? "duplicate_payment_review" : "duplicate_payment") : applied.duplicate ? "duplicate_payment_review" : applied.applied && !applied.manualReview ? "processed" : "manual_review";
         transaction.create(eventRef, { event, state, orderId: orderRef.id, paymentId: confirmedPayment!.id, providerOrderId, ...(state === "manual_review" ? { reason: applied.reason || "Payment could not be safely applied." } : {}), receivedAt: FieldValue.serverTimestamp() });
         return { state };
       });

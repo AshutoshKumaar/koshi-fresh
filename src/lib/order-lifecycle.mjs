@@ -14,10 +14,14 @@ export function razorpayOrderMatchesInternalId(providerOrder, expectedProviderOr
   return providerOrder?.id === expectedProviderOrderId && providerOrder?.notes?.koshi_order_id === internalOrderId;
 }
 
+/** Opaque per-attempt receipts made by razorpayOrderCreationReceipt; they never contain an order ID. */
+const ATTEMPT_RECEIPT_PATTERN = /^kf_[0-9a-f]{32}$/;
+
 /** Resolve only provider-supplied merchant metadata. Conflicting identifiers are never guessed. */
 export function resolveInternalOrderIdFromRazorpayOrder(providerOrder) {
   const noteId = typeof providerOrder?.notes?.koshi_order_id === "string" ? providerOrder.notes.koshi_order_id.trim() : "";
-  const receiptId = typeof providerOrder?.receipt === "string" ? providerOrder.receipt.trim() : "";
+  const receipt = typeof providerOrder?.receipt === "string" ? providerOrder.receipt.trim() : "";
+  const receiptId = ATTEMPT_RECEIPT_PATTERN.test(receipt) ? "" : receipt;
   if (noteId && receiptId && noteId !== receiptId) return { ok: false, reason: "ambiguous", orderId: null };
   const orderId = noteId || receiptId;
   if (!orderId || orderId.length > 40 || !/^[A-Za-z0-9_-]+$/.test(orderId)) return { ok: false, reason: "missing_or_invalid", orderId: null };
@@ -59,17 +63,17 @@ export function safeHexSignatureMatch(expected, actual) {
 }
 
 export function canConfirmCod({ method, paymentStatus, reservationStatus }) {
-  return canonicalPaymentMethod(method) === "COD" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED"].includes(reservationStatus);
+  return canonicalPaymentMethod(method) === "COD" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function canProcessOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
-  if (canonicalPaymentMethod(method) === "COD") return orderStatus === "cod_confirmed" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
-  return ["paid", "PAID"].includes(paymentStatus) && ["confirmed", "preparing"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+  if (canonicalPaymentMethod(method) === "COD") return orderStatus === "cod_confirmed" && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["confirmed", "preparing"].includes(orderStatus) && ["committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function canDispatchOrder({ method, paymentStatus, orderStatus, reservationStatus }) {
-  if (canonicalPaymentMethod(method) === "COD") return ["preparing", "shipped"].includes(orderStatus) && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED"].includes(reservationStatus);
-  return ["paid", "PAID"].includes(paymentStatus) && ["preparing", "shipped"].includes(orderStatus) && ["committed", "COMMITTED"].includes(reservationStatus);
+  if (canonicalPaymentMethod(method) === "COD") return ["preparing", "shipped"].includes(orderStatus) && ["collect_on_delivery", "COLLECT_ON_DELIVERY"].includes(paymentStatus) && ["reserved", "RESERVED", "committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
+  return ["paid", "PAID"].includes(paymentStatus) && ["preparing", "shipped"].includes(orderStatus) && ["committed", "COMMITTED", "not_required", "NOT_REQUIRED"].includes(reservationStatus);
 }
 
 export function codCollectionDecision({ method, paymentStatus, orderStatus, amount, total }) {

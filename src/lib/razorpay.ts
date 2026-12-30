@@ -120,7 +120,7 @@ export async function failPaymentAndReleaseReservation(transaction: Transaction,
 }
 
 /** Call only inside a Firestore transaction after checking payment and reservation states. */
-export async function applyCapturedPayment(transaction: Transaction, orderRef: DocumentReference, data: Record<string, unknown>, paymentId: string, razorpayOrderId: string) {
+export async function applyCapturedPayment(transaction: Transaction, orderRef: DocumentReference, data: Record<string, unknown>, paymentId: string, razorpayOrderId: string): Promise<{ applied: boolean; duplicate: boolean; samePayment?: boolean; manualReview?: boolean; reason?: string }> {
   return applyCurrentCapturedPaymentInTransaction(transaction, orderRef, data, paymentId, razorpayOrderId, getAdminDb().collection("inventory"));
 }
 

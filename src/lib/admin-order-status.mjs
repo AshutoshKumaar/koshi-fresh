@@ -26,8 +26,9 @@ export function prepareAdminOrderStatusUpdate({ data, currentStatus, targetStatu
   const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
   const reservationStatus = normalized(reservation.status ?? data.reservationStatus);
   const hasTrackedReservation = Array.isArray(reservation.items) && reservation.items.length > 0;
+  const inventoryNotRequired = reservation.tracking === "not_tracked" && reservationStatus === "not_required";
 
-  if (targetStatus === "cod_confirmed" && (!canConfirmCod({ method, paymentStatus, reservationStatus }) || !hasTrackedReservation)) {
+  if (targetStatus === "cod_confirmed" && (!canConfirmCod({ method, paymentStatus, reservationStatus }) || (!hasTrackedReservation && !inventoryNotRequired))) {
     return { ok: false, reason: "cod_not_confirmable" };
   }
   if (targetStatus === "confirmed" && (method !== "PREPAID" || paymentStatus !== "paid" || hasTrackedReservation && reservationStatus !== "committed")) {
@@ -35,7 +36,7 @@ export function prepareAdminOrderStatusUpdate({ data, currentStatus, targetStatu
   }
   if (targetStatus === "preparing") {
     const ready = canProcessOrder({ method, paymentStatus, orderStatus: currentStatus, reservationStatus });
-    const reservationReady = !hasTrackedReservation || method === "PREPAID" && reservationStatus === "committed" || method === "COD" && ["reserved", "committed"].includes(reservationStatus);
+    const reservationReady = inventoryNotRequired || !hasTrackedReservation || method === "PREPAID" && reservationStatus === "committed" || method === "COD" && ["reserved", "committed"].includes(reservationStatus);
     if (!ready || !reservationReady) return { ok: false, reason: method === "PREPAID" ? "prepaid_not_ready" : "cod_not_confirmable" };
   }
   if (targetStatus === "cancelled" && (!canCancelBeforeDispatch(currentStatus) || codReturnRequiresReturnWorkflow(currentStatus))) {
@@ -63,4 +64,22 @@ export function prepareAdminOrderStatusUpdate({ data, currentStatus, targetStatu
       updatedAt: FieldValue.serverTimestamp(),
     },
   };
+}
+/** Recheck prepaid payment safety on the latest snapshot inside cancellation transactions. */
+export function canSafelyCancelPrepaidOrder(data) {
+  const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
+  const method = canonicalPaymentMethod(data.paymentMethod ?? payment.method);
+  if (method !== "PREPAID") return true;
+
+  const paymentStatus = normalized(data.paymentStatus ?? payment.status);
+  const paymentRecordStatus = normalized(payment.status);
+  const verifiedFailure = paymentRecordStatus === "failed"
+    && data.paymentPending !== true
+    && paymentStatus === "failed";
+  if (verifiedFailure) return true;
+  if (["paid", "captured", "authorized", "refunded"].includes(paymentStatus)
+    || ["paid", "captured", "authorized", "refunded"].includes(paymentRecordStatus)) return false;
+
+  const hasProviderOrder = typeof payment.razorpayOrderId === "string" && payment.razorpayOrderId.length > 0;
+  return !hasProviderOrder;
 }

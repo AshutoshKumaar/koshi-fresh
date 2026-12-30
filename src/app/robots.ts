@@ -7,7 +7,6 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "Googlebot",
-        allow: "/api/inventory/availability",
         disallow: ["/api/"],
       },
       {

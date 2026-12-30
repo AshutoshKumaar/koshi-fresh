@@ -10,14 +10,11 @@ import { Price } from "./price";
 import { Rating } from "./rating";
 import { toast } from "@/components/ui/toast";
 import { useShop } from "@/context/shop-context";
-import { useCatalog } from "@/context/catalog-context";
-import { useInventoryAvailability } from "@/hooks/use-inventory-availability";
 
-export interface ProductCardGridProps extends React.HTMLAttributes<HTMLDivElement> { product: Product; disabled?: boolean; compact?: boolean; initialAvailability?: Record<string, "available" | "out_of_stock" | "unverified"> }
+export interface ProductCardGridProps extends React.HTMLAttributes<HTMLDivElement> { product: Product; disabled?: boolean; compact?: boolean }
 
-export function ProductCardGrid({ className, product, disabled = false, compact = false, initialAvailability, ...props }: ProductCardGridProps) {
+export function ProductCardGrid({ className, product, disabled = false, compact = false, ...props }: ProductCardGridProps) {
   const { addToCart, wishlistCount, setWishlistCount } = useShop();
-  const { initialAvailability: catalogAvailability } = useCatalog();
   const [selectedOptionId, setSelectedOptionId] = React.useState(product.variants[0]?.id ?? "");
   const [isFavorite, setIsFavorite] = React.useState(false);
   const selectedVariant = product.variants.find((variant) => variant.id === selectedOptionId);
@@ -26,8 +23,6 @@ export function ProductCardGrid({ className, product, disabled = false, compact 
   const isKrishnaMakhana = product.brand === "Krishna Phool Makhana" && product.category === "makhana";
   const isMadhubanMakhana = product.brand === "Madhuban Phool Makhana" && product.category === "makhana";
   const isFlourProduct = product.category === "flour";
-  const availability = useInventoryAvailability(selectedVariant?.id, product.brand, initialAvailability ?? catalogAvailability);
-  const stockConfirmed = availability === "available";
   const discountPercent = selectedVariant?.price !== undefined && selectedVariant.originalPrice ? Math.round(((selectedVariant.originalPrice - selectedVariant.price) / selectedVariant.originalPrice) * 100) : null;
 
   const handleToggleFavorite = (event: React.MouseEvent) => {
@@ -37,7 +32,7 @@ export function ProductCardGrid({ className, product, disabled = false, compact 
     toast({ variant: "success", title: isFavorite ? "Removed from Favorites" : "Added to Favorites", description: `${product.name} has been updated in your wishlist.` });
   };
   const handleAddToCart = () => {
-    if (!selectedVariant?.inStock || !stockConfirmed || (product.category === "flour" && selectedVariant.price === undefined)) return;
+    if (!selectedVariant || selectedVariant.active === false || product.catalogStatus === "review" || selectedVariant.price === undefined) return;
     addToCart(product.slug, selectedVariant.id);
     toast({ variant: "success", title: "Added to Cart", description: `Added 1x ${product.name} (${selectedVariant.weight}).` });
   };
@@ -51,7 +46,7 @@ export function ProductCardGrid({ className, product, disabled = false, compact 
       <Link href={`/product/${product.slug}`} className="absolute inset-0" aria-label={`View ${product.name}`}>
         <Image src={product.images[0]} alt={product.imageAlt ?? `${product.name} product image`} fill sizes="(max-width: 767px) 45vw, (max-width: 1279px) 30vw, 280px" className={cn("transition-transform duration-500 group-hover:scale-[1.02]", isMadhur || isKoshiMakhana || isKrishnaMakhana || isMadhubanMakhana || isFlourProduct ? "object-contain p-2" : "object-contain p-2 lg:object-cover lg:p-0 lg:group-hover:scale-105")} />
       </Link>
-      <button type="button" onClick={handleAddToCart} disabled={!stockConfirmed || !selectedVariant?.inStock || (isFlourProduct && selectedVariant.price === undefined)} className="absolute bottom-2 left-2 right-2 z-10 flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/80 bg-white/95 px-2 text-[11px] font-bold text-forest shadow-premium-md backdrop-blur-sm transition-all duration-200 hover:border-forest hover:bg-forest-dark hover:text-white active:scale-95 active:border-gold active:bg-gold active:text-obsidian focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:text-xs md:bottom-3 md:left-3 md:right-3 lg:translate-y-3 lg:opacity-0 lg:group-hover:translate-y-0 lg:group-hover:opacity-100 lg:group-focus-within:translate-y-0 lg:group-focus-within:opacity-100"><ShoppingBag className="h-4 w-4" />{product.catalogStatus === "review" ? "Details Under Review" : isFlourProduct && selectedVariant?.price === undefined ? "Price Details Needed" : availability === "available" ? "Add to Cart" : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}</button>
+      <button type="button" onClick={handleAddToCart} disabled={product.catalogStatus === "review" || !selectedVariant || selectedVariant.active === false || selectedVariant.price === undefined} className="absolute bottom-2 left-2 right-2 z-10 flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/80 bg-white/95 px-2 text-[11px] font-bold text-forest shadow-premium-md backdrop-blur-sm transition-all duration-200 hover:border-forest hover:bg-forest-dark hover:text-white active:scale-95 active:border-gold active:bg-gold active:text-obsidian focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:text-xs md:bottom-3 md:left-3 md:right-3 lg:translate-y-3 lg:opacity-0 lg:group-hover:translate-y-0 lg:group-hover:opacity-100 lg:group-focus-within:translate-y-0 lg:group-focus-within:opacity-100"><ShoppingBag className="h-4 w-4" />{product.catalogStatus === "review" ? "Details Under Review" : selectedVariant?.price === undefined ? "Price Details Needed" : "Add to Cart"}</button>
       <button type="button" onClick={handleToggleFavorite} aria-label={isFavorite ? `Remove ${product.name} from favorites` : `Add ${product.name} to favorites`} aria-pressed={isFavorite} className={cn("absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/90 text-obsidian shadow-premium-sm transition-colors hover:text-feedback-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest md:right-3 md:top-3", isFavorite && "fill-red-500 text-red-500")}><Heart className="h-4 w-4" /></button>
       {discountPercent !== null && discountPercent > 0 && <span className="absolute left-2 top-2 rounded-full bg-gold px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-obsidian shadow-premium-sm md:left-3 md:top-3 md:px-2.5 md:text-[10px]">{discountPercent}% OFF</span>}
     </div>
@@ -61,7 +56,7 @@ export function ProductCardGrid({ className, product, disabled = false, compact 
       </div>
       <div>{!compact && product.reviewsCount > 0 && <div className="mb-2 flex items-center gap-1.5 md:mb-3 md:gap-2"><Rating rating={product.rating} reviewsCount={product.reviewsCount} showText={false} /><span className="text-[10px] text-stone">{product.rating.toFixed(1)} ({product.reviewsCount})</span></div>}
         {!compact && <div className="-mx-1 mb-2 flex items-center gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:mb-3 md:gap-1.5 md:overflow-visible md:px-0">{packOptions.length ? packOptions.map((option) => <button key={option.id} type="button" onClick={() => setSelectedOptionId(option.id)} aria-pressed={selectedOptionId === option.id} aria-label={`${option.weight} · SKU ${option.id}`} title={`SKU: ${option.id}`} className={cn("min-h-9 shrink-0 rounded-lg border px-2 text-[10px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest md:min-h-8 md:px-2.5", selectedOptionId === option.id ? "border-forest bg-forest text-white shadow-premium-sm" : "border-sand bg-sand/20 text-charcoal hover:bg-sand/50")}>{option.weight}</button>) : isFlourProduct ? <span className="text-[11px] font-medium text-stone">Pack sizes awaiting confirmation</span> : null}</div>}
-        <div className="flex min-w-0 flex-col items-start gap-1 border-t border-sand/40 pt-2 sm:flex-row sm:items-center sm:justify-between"><div className="w-full min-w-0 overflow-hidden"><Price price={selectedVariant?.price} originalPrice={selectedVariant?.originalPrice} size="sm" className="min-w-0 flex-wrap gap-x-2" /></div><span className={cn(isMadhur || isKoshiMakhana || isKrishnaMakhana || isFlourProduct ? "inline-flex max-w-full shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase" : "hidden shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold sm:inline-flex", stockConfirmed ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-sand bg-sand/40 text-stone")}>{product.catalogStatus === "review" ? "Details Needed" : availability === "available" ? (isKoshiMakhana ? "IN STOCK" : "In Stock") : availability === "out_of_stock" ? "Out of Stock" : "Stock Unconfirmed"}</span></div>
+        <div className="flex min-w-0 flex-col items-start gap-1 border-t border-sand/40 pt-2 sm:flex-row sm:items-center sm:justify-between"><div className="w-full min-w-0 overflow-hidden"><Price price={selectedVariant?.price} originalPrice={selectedVariant?.originalPrice} size="sm" className="min-w-0 flex-wrap gap-x-2" /></div><span className={cn(isMadhur || isKoshiMakhana || isKrishnaMakhana || isFlourProduct ? "inline-flex max-w-full shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase" : "hidden shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold sm:inline-flex", "border-emerald-100 bg-emerald-50 text-emerald-700")}>{product.catalogStatus === "review" ? "Details Needed" : "Available"}</span></div>
       </div>
     </div>
   </article>;

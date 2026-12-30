@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { getCatalogProducts, isProductPublished } from "@/lib/catalog";
+import { getStaticCatalogProducts, isStaticProductPublished } from "@/lib/static-catalog";
 import { getApprovedProductReviews } from "@/lib/product-reviews";
 
 export const runtime = "nodejs";
@@ -82,9 +82,9 @@ export async function POST(request: Request, context: RouteContext) {
     const { slug } = await context.params;
     if (!validSlug(slug)) return responseError("Product not found.", 404);
 
-    const products = await getCatalogProducts();
+    const products = getStaticCatalogProducts();
     const product = products.find((entry) => entry.slug === slug);
-    if (!product || !isProductPublished(product) || product.storefrontVisible === false) {
+    if (!product || !isStaticProductPublished(product) || product.storefrontVisible === false) {
       return responseError("This product is not available for reviews.", 404);
     }
 

@@ -37,7 +37,12 @@ export async function POST(request: Request) {
     if (!constantTimeHexEqual(checkoutSignature(providerOrderId, paymentId), signature)) return NextResponse.json({ success: false, message: "Payment signature could not be verified." }, { status: 400 });
 
     if (payment.status === "paid") {
-      if (payment.transactionId === paymentId) return NextResponse.json({ success: true, paymentStatus: "paid", orderId, duplicate: true });
+      if (payment.transactionId === paymentId) {
+        const fulfillment = data.fulfillment && typeof data.fulfillment === "object" ? data.fulfillment as Record<string, unknown> : {};
+        const manualReview = data.reservationStatus === "MANUAL_REVIEW" || data.orderStatus === "verification_pending" || fulfillment.status === "manual_review";
+        if (manualReview) return NextResponse.json({ success: false, paymentStatus: "paid", paid: true, manualReview: true, message: "Payment is saved, but this order needs support review before fulfillment." }, { status: 409 });
+        return NextResponse.json({ success: true, paymentStatus: "paid", orderId, duplicate: true });
+      }
       return NextResponse.json({ success: false, message: "A different payment has already completed for this order. Contact support to resolve the additional charge." }, { status: 409 });
     }
     const storedProviderOrderId = typeof payment.razorpayOrderId === "string" ? payment.razorpayOrderId : "";
@@ -86,7 +91,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, pending: providerPayment.status !== "failed", message: providerPayment.status === "failed" ? "Payment failed. You can retry securely." : "Payment is awaiting bank confirmation." }, { status: 409 });
     }
 
-    const result = await db.runTransaction(async (transaction) => {
+    const result: { applied: boolean; duplicate: boolean; samePayment?: boolean; manualReview?: boolean; reason?: string } = await db.runTransaction(async (transaction) => {
       const current = await transaction.get(ref);
       if (!current.exists || current.get("userId") !== uid) throw new Error("Order not found.");
       const currentData = current.data() ?? {};
@@ -97,9 +102,10 @@ export async function POST(request: Request) {
       if (currentSchema === "current" && currentPayment.method === "razorpay") return applyCapturedPayment(transaction, ref, currentData, paymentId, providerOrderId);
       return { applied: false, duplicate: false, reason: "order_schema_changed" };
     });
+    if (result.samePayment && result.manualReview) return NextResponse.json({ success: false, paymentStatus: "paid", paid: true, duplicate: true, manualReview: true, message: "Payment is saved, but this order needs support review before fulfillment." }, { status: 409 });
     if (result.samePayment) return NextResponse.json({ success: true, paymentStatus: "paid", orderId, duplicate: true });
     if (result.duplicate) return NextResponse.json({ success: false, message: "A different payment has already completed for this order. Contact support to resolve the additional charge." }, { status: 409 });
-    if (!result.applied) return NextResponse.json({ success: false, message: "Payment is captured but the order needs manual review. Contact support before retrying." }, { status: 409 });
+    if (!result.applied || result.manualReview) return NextResponse.json({ success: false, paid: true, manualReview: true, message: "Payment is saved, but this order needs support review before fulfillment." }, { status: 409 });
     return NextResponse.json({ success: true, paymentStatus: "paid", orderId });
   } catch (error) {
     const status = error instanceof OrderAccessError ? error.status : 500;
