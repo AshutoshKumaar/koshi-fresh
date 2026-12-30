@@ -14,10 +14,14 @@ export function razorpayOrderMatchesInternalId(providerOrder, expectedProviderOr
   return providerOrder?.id === expectedProviderOrderId && providerOrder?.notes?.koshi_order_id === internalOrderId;
 }
 
+/** Opaque per-attempt receipts made by razorpayOrderCreationReceipt; they never contain an order ID. */
+const ATTEMPT_RECEIPT_PATTERN = /^kf_[0-9a-f]{32}$/;
+
 /** Resolve only provider-supplied merchant metadata. Conflicting identifiers are never guessed. */
 export function resolveInternalOrderIdFromRazorpayOrder(providerOrder) {
   const noteId = typeof providerOrder?.notes?.koshi_order_id === "string" ? providerOrder.notes.koshi_order_id.trim() : "";
-  const receiptId = typeof providerOrder?.receipt === "string" ? providerOrder.receipt.trim() : "";
+  const receipt = typeof providerOrder?.receipt === "string" ? providerOrder.receipt.trim() : "";
+  const receiptId = ATTEMPT_RECEIPT_PATTERN.test(receipt) ? "" : receipt;
   if (noteId && receiptId && noteId !== receiptId) return { ok: false, reason: "ambiguous", orderId: null };
   const orderId = noteId || receiptId;
   if (!orderId || orderId.length > 40 || !/^[A-Za-z0-9_-]+$/.test(orderId)) return { ok: false, reason: "missing_or_invalid", orderId: null };

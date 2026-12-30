@@ -5,7 +5,7 @@ import { normalizeOrderStatus, type OrderStatus } from "@/lib/order-status";
 import { releaseInventoryReservation } from "@/lib/razorpay";
 import { canonicalPaymentMethod } from "@/lib/order-lifecycle.mjs";
 import { reconcileExpiredPrepaidOrder } from "@/lib/payment-expiry";
-import { prepareAdminOrderStatusUpdate } from "@/lib/admin-order-status.mjs";
+import { canSafelyCancelPrepaidOrder, prepareAdminOrderStatusUpdate } from "@/lib/admin-order-status.mjs";
 
 export const runtime = "nodejs";
 
@@ -52,6 +52,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ order
       const shipping = data.shipping && typeof data.shipping === "object" ? data.shipping as Record<string, unknown> : {};
       const rawCurrent = typeof data.orderStatus === "string" ? data.orderStatus : "";
       const current = ["pending_payment", "cod_pending_confirmation", "cod_confirmed"].includes(rawCurrent) ? rawCurrent : normalizeOrderStatus(rawCurrent || shipping.status);
+      if (targetStatus === "cancelled" && !canSafelyCancelPrepaidOrder(data)) return;
       const update = prepareAdminOrderStatusUpdate({ data, currentStatus: current, targetStatus });
       if (!update.ok) return;
       if (targetStatus === "cancelled") await releaseInventoryReservation(transaction, ref, data);

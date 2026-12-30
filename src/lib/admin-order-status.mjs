@@ -65,3 +65,21 @@ export function prepareAdminOrderStatusUpdate({ data, currentStatus, targetStatu
     },
   };
 }
+/** Recheck prepaid payment safety on the latest snapshot inside cancellation transactions. */
+export function canSafelyCancelPrepaidOrder(data) {
+  const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
+  const method = canonicalPaymentMethod(data.paymentMethod ?? payment.method);
+  if (method !== "PREPAID") return true;
+
+  const paymentStatus = normalized(data.paymentStatus ?? payment.status);
+  const paymentRecordStatus = normalized(payment.status);
+  const verifiedFailure = paymentRecordStatus === "failed"
+    && data.paymentPending !== true
+    && paymentStatus === "failed";
+  if (verifiedFailure) return true;
+  if (["paid", "captured", "authorized", "refunded"].includes(paymentStatus)
+    || ["paid", "captured", "authorized", "refunded"].includes(paymentRecordStatus)) return false;
+
+  const hasProviderOrder = typeof payment.razorpayOrderId === "string" && payment.razorpayOrderId.length > 0;
+  return !hasProviderOrder;
+}

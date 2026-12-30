@@ -3,6 +3,7 @@ import { unstable_cache, revalidateTag } from "next/cache";
 import { getStaticCatalogProducts as getBootstrapCatalogProducts, isStaticProductPublished } from "@/lib/static-catalog";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { readWithDeadline } from "@/lib/firestore-read-timeout.mjs";
+import { cachedReadOrFallback, createBoundedFallbackRead, requireSuccessfulRead } from "@/lib/bounded-fallback-read.mjs";
 import type { Product } from "@/types/shop";
 import { DEFAULT_STORE_SETTINGS, normalizePublicStoreSettings, type PublicStoreSettings } from "@/lib/store-settings";
 
@@ -15,8 +16,6 @@ const CATALOG_FAILURE_COOLDOWN_MS = 15_000;
 
 let catalogReadInFlight: Promise<CatalogSnapshot> | null = null;
 let catalogFallbackUntil = 0;
-let publicSettingsReadInFlight: Promise<PublicStoreSettings> | null = null;
-let publicSettingsFallbackUntil = 0;
 
 function bootstrapProducts(): Product[] { return getBootstrapCatalogProducts(); }
 
@@ -104,33 +103,16 @@ export async function requireManagedCatalog() {
   return db;
 }
 
-async function readPublicStoreSettingsBounded(): Promise<PublicStoreSettings> {
-  if (publicSettingsFallbackUntil > Date.now()) return DEFAULT_STORE_SETTINGS;
-  if (publicSettingsReadInFlight) return publicSettingsReadInFlight;
+const readPublicStoreSettingsBounded = createBoundedFallbackRead(async (): Promise<PublicStoreSettings> => {
+    const snapshot = await getAdminDb().collection("storeSettings").doc("public").get();
+    return normalizePublicStoreSettings((snapshot.data() ?? {}) as Partial<PublicStoreSettings>);
+  }, { fallback: DEFAULT_STORE_SETTINGS, timeoutMs: CATALOG_READ_TIMEOUT_MS, cooldownMs: CATALOG_FAILURE_COOLDOWN_MS });
 
-  const load = (async (): Promise<PublicStoreSettings> => {
-    const db = getAdminDb();
-    const result = await readWithDeadline(() => db.collection("storeSettings").doc("public").get(), CATALOG_READ_TIMEOUT_MS);
-    if (result.kind === "timeout") throw new Error("Firestore public settings read timed out.");
-    if (result.kind === "error") throw result.error;
-    return normalizePublicStoreSettings((result.value.data() ?? {}) as Partial<PublicStoreSettings>);
-  })();
+const readPublicStoreSettings = unstable_cache(async () => requireSuccessfulRead(await readPublicStoreSettingsBounded()), ["koshi-fresh-public-store-settings-v3"], { revalidate: 300, tags: [STORE_SETTINGS_CACHE_TAG] });
 
-  publicSettingsReadInFlight = load;
-  try {
-    return await load;
-  } catch (error) {
-    publicSettingsFallbackUntil = Date.now() + CATALOG_FAILURE_COOLDOWN_MS;
-    console.error("[catalog] Bounded public settings read failed; serving defaults.", error instanceof Error ? error.message : "unknown error");
-    return DEFAULT_STORE_SETTINGS;
-  } finally {
-    if (publicSettingsReadInFlight === load) publicSettingsReadInFlight = null;
-  }
+export async function getPublicStoreSettings() {
+  return cachedReadOrFallback(readPublicStoreSettings, DEFAULT_STORE_SETTINGS);
 }
-
-const readPublicStoreSettings = unstable_cache(readPublicStoreSettingsBounded, ["koshi-fresh-public-store-settings-v2"], { revalidate: 300, tags: [STORE_SETTINGS_CACHE_TAG] });
-
-export async function getPublicStoreSettings() { return readPublicStoreSettings(); }
 
 export function revalidateCatalogCache() {
   revalidateTag(CATALOG_CACHE_TAG);

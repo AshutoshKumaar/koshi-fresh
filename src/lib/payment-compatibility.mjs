@@ -1,18 +1,8 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { capturedPaymentDisposition } from "./inventory-rules.mjs";
+import { reservationMetadataPolicy } from "./reservation-policy.mjs";
 import { commitInventoryInTransaction, releaseInventoryInTransaction } from "./firestore-inventory.mjs";
-import { canReleaseExpiredPrepaid, capturedReservationOutcome, classifyRazorpayOrderSchema, paymentExpiryTime } from "./order-lifecycle.mjs";
-
-function reservationEntries(data) {
-  const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
-  if (!Array.isArray(reservation.items)) return [];
-  const grouped = new Map();
-  for (const row of reservation.items) {
-    if (!row || typeof row !== "object" || typeof row.sku !== "string" || !Number.isSafeInteger(row.quantity) || row.quantity <= 0) return null;
-    grouped.set(row.sku, (grouped.get(row.sku) ?? 0) + row.quantity);
-  }
-  return [...grouped].map(([sku, quantity]) => ({ sku, quantity }));
-}
+import { canReleaseExpiredPrepaid, classifyRazorpayOrderSchema, paymentExpiryTime } from "./order-lifecycle.mjs";
 
 export async function releaseExpiredPrepaidInTransaction(transaction, orderRef, data, inventoryCollection, now = Date.now()) {
   const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
@@ -27,17 +17,14 @@ export async function releaseExpiredPrepaidInTransaction(transaction, orderRef, 
     now,
   })) return false;
 
-  const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
-  const entries = reservationEntries(data);
-  if (entries === null) return false;
-  if (entries.length && reservation.status === "reserved") {
+  const reservationPolicy = reservationMetadataPolicy(data);
+  if (reservationPolicy.kind === "invalid") return false;
+  if (reservationPolicy.kind === "reserved") {
+    const entries = [...reservationPolicy.grouped].map(([sku, quantity]) => ({ sku, quantity }));
     const result = await releaseInventoryInTransaction(transaction, inventoryCollection, entries, FieldValue.serverTimestamp());
     if (!result.ok) return false;
     transaction.update(orderRef, { "inventoryReservation.status": "released", "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: "RELEASED" });
-  } else if (entries.length && reservation.status !== "released") {
-    return false;
   }
-
   transaction.update(orderRef, {
     "payment.status": "failed",
     "payment.failureReason": "Payment window expired",
@@ -52,46 +39,66 @@ export async function releaseExpiredPrepaidInTransaction(transaction, orderRef, 
 }
 
 /** Shared paid transition used by webhook and browser verification transactions. */
+/**
+ * @returns {Promise<{ applied: boolean, duplicate: boolean, samePayment?: boolean, manualReview?: boolean, reason?: string }>}
+ */
 export async function applyCurrentCapturedPaymentInTransaction(transaction, orderRef, data, paymentId, razorpayOrderId, inventoryCollection) {
   const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
   const knownPaymentId = typeof payment.transactionId === "string" ? payment.transactionId : "";
   const disposition = capturedPaymentDisposition(payment.status, knownPaymentId, paymentId);
-  if (disposition.alreadyPaid) return { applied: false, duplicate: true, samePayment: disposition.samePayment, reason: disposition.samePayment ? "same_payment" : "different_payment_already_paid" };
-  const reservation = data.inventoryReservation && typeof data.inventoryReservation === "object" ? data.inventoryReservation : {};
+  if (disposition.alreadyPaid) {
+    const fulfillment = data.fulfillment && typeof data.fulfillment === "object" ? data.fulfillment : {};
+    const manualReview = data.reservationStatus === "MANUAL_REVIEW"
+      || data.orderStatus === "verification_pending"
+      || fulfillment.status === "manual_review";
+    return {
+      applied: false,
+      duplicate: true,
+      samePayment: disposition.samePayment,
+      manualReview,
+      reason: disposition.samePayment ? "same_payment" : "different_payment_already_paid",
+    };
+  }
+
+  const reservationPolicy = reservationMetadataPolicy(data);
   const expiryAt = paymentExpiryTime(data.paymentExpiresAt);
-  const inventoryNotRequired = reservation.tracking === "not_tracked" && reservation.status === "not_required";
-  const expiredWithoutActiveReservation = !inventoryNotRequired && expiryAt > 0 && expiryAt <= Date.now() && reservation.status !== "reserved";
-  const entries = reservationEntries(data);
+  const expiredWithoutActiveReservation = reservationPolicy.kind !== "untracked"
+    && expiryAt > 0
+    && expiryAt <= Date.now()
+    && reservationPolicy.kind !== "reserved";
+
   let commitSucceeded = false;
-  if (entries?.length && reservation.status === "reserved") {
+  if (reservationPolicy.kind === "reserved") {
+    const entries = [...reservationPolicy.grouped].map(([sku, quantity]) => ({ sku, quantity }));
     const result = await commitInventoryInTransaction(transaction, inventoryCollection, entries, FieldValue.serverTimestamp());
     commitSucceeded = result.ok;
   }
-  const hasOrderItems = Array.isArray(data.items) && data.items.length > 0;
-  const reservationOutcome = inventoryNotRequired
+
+  const reservationOutcome = reservationPolicy.kind === "untracked"
     ? { status: "not_required", manualReview: false }
-    : reservation.tracking === "not_tracked"
-    ? { status: "needs_manual_review", manualReview: true }
-    : entries === null || (hasOrderItems && entries.length === 0)
-    ? { status: "needs_manual_review", manualReview: true }
-    : capturedReservationOutcome(reservation.status, entries.length, commitSucceeded);
+    : reservationPolicy.kind === "reserved" && commitSucceeded
+      ? { status: "committed", manualReview: false }
+      : { status: "needs_manual_review", manualReview: true };
   const outcome = expiredWithoutActiveReservation
     ? { status: "needs_manual_review", manualReview: true }
     : reservationOutcome;
+
   transaction.update(orderRef, {
     "payment.method": "razorpay", "payment.status": "paid", "payment.transactionId": paymentId,
     "payment.razorpayOrderId": razorpayOrderId, "payment.paidAt": FieldValue.serverTimestamp(),
     paymentMethod: "PREPAID", paymentStatus: "PAID", paymentPending: false,
     paymentExpiresAt: FieldValue.delete(), "payment.checkoutLease": FieldValue.delete(),
-    ...(outcome.status ? { "inventoryReservation.status": outcome.status, "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: outcome.status === "committed" ? "COMMITTED" : outcome.status === "needs_manual_review" ? "MANUAL_REVIEW" : outcome.status === "not_required" ? "NOT_REQUIRED" : "RESERVED" } : {}),
-    ...(outcome.manualReview ? { fulfillment: { status: "manual_review", reason: "Payment captured after stock reservation was released or became inconsistent." }, ...(data.orderStatus === "cancelled" ? {} : { orderStatus: "verification_pending" }) } : {}),
+    ...(outcome.status ? { "inventoryReservation.status": outcome.status, "inventoryReservation.updatedAt": FieldValue.serverTimestamp(), reservationStatus: outcome.status === "committed" ? "COMMITTED" : outcome.status === "needs_manual_review" ? "MANUAL_REVIEW" : "NOT_REQUIRED" } : {}),
+    ...(outcome.manualReview ? { fulfillment: { status: "manual_review", reason: "Payment was captured with missing, inconsistent, expired, or unavailable reservation state." }, ...(data.orderStatus === "cancelled" ? {} : { orderStatus: "verification_pending" }) } : {}),
     ...(!outcome.manualReview && data.orderStatus === "pending_payment" ? { orderStatus: "confirmed", "fulfillment.status": "confirmed", statusHistory: FieldValue.arrayUnion({ status: "confirmed", timestamp: new Date(), note: "Razorpay payment verified" }) } : {}),
     updatedAt: FieldValue.serverTimestamp(),
   });
   return { applied: true, duplicate: false, manualReview: outcome.manualReview };
 }
-
 /** Update only payment metadata for old orders; never mutate fulfillment, stock, items, or pricing. */
+/**
+ * @returns {Promise<{ applied: boolean, duplicate: boolean, samePayment?: boolean, manualReview?: boolean, reason?: string }>}
+ */
 export async function applyLegacyCapturedPaymentInTransaction(transaction, orderRef, data, paymentId, razorpayOrderId) {
   const payment = data.payment && typeof data.payment === "object" ? data.payment : {};
   if (classifyRazorpayOrderSchema(data) !== "legacy") return { applied: false, duplicate: false, reason: "not_legacy_prepaid" };

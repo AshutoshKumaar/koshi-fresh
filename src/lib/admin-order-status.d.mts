@@ -10,3 +10,5 @@ export function prepareAdminOrderStatusUpdate(input: {
   currentStatus: string;
   targetStatus: string;
 }): PreparedAdminOrderStatusUpdate;
+
+export function canSafelyCancelPrepaidOrder(data: Record<string, unknown>): boolean;
